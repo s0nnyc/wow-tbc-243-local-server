@@ -1,5 +1,6 @@
 .env
 sources/
+config/*.conf
 data/dbc/*
 data/maps/*
 data/vmaps/*
