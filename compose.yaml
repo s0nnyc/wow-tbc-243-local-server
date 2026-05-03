@@ -22,6 +22,8 @@ services:
       args:
         CMANGOS_REPO: ${CMANGOS_REPO}
         CMANGOS_REF: ${CMANGOS_REF}
+        BUILD_JOBS: ${BUILD_JOBS:-2}
+        PCH: ${PCH:-0}
     image: wow-tbc-243/cmangos:${CMANGOS_REF}
     profiles: ["tools"]
     command: ["bash", "-lc", "ls -la /opt/cmangos && sleep infinity"]
@@ -56,4 +58,3 @@ services:
       - ./logs:/var/log/cmangos
     command: ["/opt/cmangos/bin/mangosd", "-c", "/etc/cmangos/mangosd.conf"]
     profiles: ["server"]
-

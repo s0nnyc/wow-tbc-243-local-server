@@ -50,6 +50,8 @@ Build the server image:
 ./scripts/compose.sh build cmangos
 ```
 
+The default build is intentionally capped at `BUILD_JOBS=2` and `PCH=0` in `.env.example` to avoid memory spikes on local machines.
+
 Start MariaDB only:
 
 ```bash
