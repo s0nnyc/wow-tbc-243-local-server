@@ -4,6 +4,10 @@ ARG CMANGOS_REPO=https://github.com/cmangos/mangos-tbc.git
 ARG CMANGOS_REF=master
 ARG BUILD_JOBS=2
 ARG PCH=0
+ARG BUILD_GAME_SERVER=ON
+ARG BUILD_LOGIN_SERVER=ON
+ARG BUILD_SCRIPTDEV=ON
+ARG BUILD_EXTRACTORS=ON
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -31,10 +35,18 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN git clone --depth 1 --branch "${CMANGOS_REF}" "${CMANGOS_REPO}" /src/cmangos
+COPY docker/mangos-tbc/patches /tmp/cmangos-patches
+RUN for patch in /tmp/cmangos-patches/*.patch; do \
+      [ -e "$patch" ] || continue; \
+      git -C /src/cmangos apply "$patch"; \
+    done
 
 RUN cmake -S /src/cmangos -B /build/cmangos \
       -DCMAKE_INSTALL_PREFIX=/opt/cmangos \
-      -DBUILD_EXTRACTORS=ON \
+      -DBUILD_GAME_SERVER="${BUILD_GAME_SERVER}" \
+      -DBUILD_LOGIN_SERVER="${BUILD_LOGIN_SERVER}" \
+      -DBUILD_SCRIPTDEV="${BUILD_SCRIPTDEV}" \
+      -DBUILD_EXTRACTORS="${BUILD_EXTRACTORS}" \
       -DPCH="${PCH}" \
       -DDEBUG=0 \
     && cmake --build /build/cmangos --parallel "${BUILD_JOBS}" \

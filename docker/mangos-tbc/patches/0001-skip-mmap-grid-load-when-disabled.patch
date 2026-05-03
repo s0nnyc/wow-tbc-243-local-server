@@ -1,0 +1,18 @@
+diff --git a/src/game/Maps/GridMap.cpp b/src/game/Maps/GridMap.cpp
+index ba3c2ec..819f873 100644
+--- a/src/game/Maps/GridMap.cpp
++++ b/src/game/Maps/GridMap.cpp
+@@ -1300,10 +1300,11 @@ GridMap* TerrainInfo::LoadMapAndVMap(const uint32 x, const uint32 y, bool mapOnl
+         }
+     }
+ 
+-    if (!MMAP::MMapFactory::createOrGetMMapManager()->IsMMapIsLoaded(m_mapId, x, y))
++    auto mmap = MMAP::MMapFactory::createOrGetMMapManager();
++    if (mmap->IsEnabled() && !mmap->IsMMapIsLoaded(m_mapId, x, y))
+     {
+         // load navmesh
+-        MMAP::MMapFactory::createOrGetMMapManager()->loadMap(sWorld.GetDataPath(), m_mapId, x, y);
++        mmap->loadMap(sWorld.GetDataPath(), m_mapId, x, y);
+     }
+ 
+     if (m_GridMaps[x][y])

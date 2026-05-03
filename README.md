@@ -11,7 +11,7 @@ Build the local foundation slowly:
 1. Prepare a local git repo.
 2. Add Docker Compose services for MariaDB, `realmd`, and `mangosd`.
 3. Keep ports bound to localhost by default, or a Tailscale IP when explicitly configured.
-4. Require user-provided extracted `dbc/`, `maps/`, `vmaps/`, and `mmaps/` data under `data/`.
+4. Require user-provided extracted `dbc/`, `maps/`, and `vmaps` data under `data/`; `mmaps/` are optional for the first boot.
 5. Add validation scripts before trying to run the full stack.
 
 ## Layout
@@ -36,6 +36,7 @@ cp .env.example .env
 Host dependency notes are in [docs/HOST_SETUP.md](docs/HOST_SETUP.md).
 Database import notes are in [docs/DB_IMPORT.md](docs/DB_IMPORT.md).
 Runtime config notes are in [docs/CONFIG.md](docs/CONFIG.md).
+Client data extraction notes are in [docs/CLIENT_DATA.md](docs/CLIENT_DATA.md).
 
 Put extracted data in:
 
@@ -43,7 +44,7 @@ Put extracted data in:
 data/dbc/
 data/maps/
 data/vmaps/
-data/mmaps/
+data/mmaps/   # optional unless ENABLE_MMAPS=1
 ```
 
 Build the server image:
@@ -60,7 +61,11 @@ Start MariaDB only:
 ./scripts/compose.sh up -d db
 ```
 
-The full `realmd` and `mangosd` startup flow will be completed after the database import and config generation steps are pinned down.
+After importing the databases, rendering config, and extracting client data, start the server:
+
+```bash
+./scripts/compose.sh --profile server up -d
+```
 
 ## Network Model
 

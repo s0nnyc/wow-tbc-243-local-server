@@ -24,3 +24,13 @@ The generated config assumes the Docker Compose service name `db` for MariaDB an
 
 as the in-container data directory for extracted `dbc`, `maps`, `vmaps`, and `mmaps`.
 
+For Docker, `mangosd` is rendered with:
+
+```text
+Console.Enable = 0
+```
+
+This prevents the server from treating container stdin EOF as a shutdown command.
+
+`mmap.enabled` follows `ENABLE_MMAPS` from `.env`. The default is `0` so the
+server can boot with `dbc`, `maps`, and `vmaps` only.

@@ -24,9 +24,30 @@ services:
         CMANGOS_REF: ${CMANGOS_REF}
         BUILD_JOBS: ${BUILD_JOBS:-2}
         PCH: ${PCH:-0}
+        BUILD_GAME_SERVER: "ON"
+        BUILD_LOGIN_SERVER: "ON"
+        BUILD_SCRIPTDEV: "ON"
+        BUILD_EXTRACTORS: "ON"
     image: wow-tbc-243/cmangos:${CMANGOS_REF}
     profiles: ["tools"]
     command: ["bash", "-lc", "ls -la /opt/cmangos && sleep infinity"]
+
+  extractors:
+    build:
+      context: .
+      dockerfile: docker/mangos-tbc/Dockerfile
+      args:
+        CMANGOS_REPO: ${CMANGOS_REPO}
+        CMANGOS_REF: ${CMANGOS_REF}
+        BUILD_JOBS: ${EXTRACTOR_BUILD_JOBS:-1}
+        PCH: "0"
+        BUILD_GAME_SERVER: "OFF"
+        BUILD_LOGIN_SERVER: "OFF"
+        BUILD_SCRIPTDEV: "OFF"
+        BUILD_EXTRACTORS: "ON"
+    image: wow-tbc-243/extractors:${CMANGOS_REF}
+    profiles: ["tools"]
+    command: ["bash", "-lc", "find /opt/cmangos -maxdepth 3 -type f -executable | sort"]
 
   realmd:
     image: wow-tbc-243/cmangos:${CMANGOS_REF}

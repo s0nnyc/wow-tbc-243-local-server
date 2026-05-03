@@ -4,6 +4,10 @@ set -euo pipefail
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root_dir"
 
+# shellcheck source=scripts/lib/env.sh
+source "$root_dir/scripts/lib/env.sh"
+load_env_file "$root_dir/.env"
+
 failures=0
 
 check_command() {
@@ -52,9 +56,15 @@ else
   failures=$((failures + 1))
 fi
 
-for dir in data/dbc data/maps data/vmaps data/mmaps; do
+for dir in data/dbc data/maps data/vmaps; do
   check_dir_has_files "$dir"
 done
+
+if [[ "${ENABLE_MMAPS:-0}" == "1" ]]; then
+  check_dir_has_files data/mmaps
+else
+  printf 'ok: data/mmaps optional while ENABLE_MMAPS=0\n'
+fi
 
 if command -v tailscale >/dev/null 2>&1; then
   if tailscale ip -4 >/dev/null 2>&1; then

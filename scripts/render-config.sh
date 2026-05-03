@@ -15,6 +15,7 @@ REALM_DB_NAME="${REALM_DB_NAME:-tbcrealmd}"
 CHARACTER_DB_NAME="${CHARACTER_DB_NAME:-tbccharacters}"
 LOGS_DB_NAME="${LOGS_DB_NAME:-tbclogs}"
 REALM_PORT="${REALM_PORT:-8085}"
+ENABLE_MMAPS="${ENABLE_MMAPS:-0}"
 
 core_dir="$root_dir/sources/mangos-tbc"
 realmd_template="$core_dir/src/realmd/realmd.conf.dist.in"
@@ -57,6 +58,7 @@ replace_setting config/mangosd.conf "CharacterDatabaseInfo" "\"db;3306;${MYSQL_U
 replace_setting config/mangosd.conf "LogsDatabaseInfo" "\"db;3306;${MYSQL_USER};${MYSQL_PASSWORD};${LOGS_DB_NAME}\""
 replace_setting config/mangosd.conf "WorldServerPort" "$REALM_PORT"
 replace_setting config/mangosd.conf "BindIP" "\"0.0.0.0\""
+replace_setting config/mangosd.conf "Console.Enable" "0"
+replace_setting config/mangosd.conf "mmap.enabled" "$ENABLE_MMAPS"
 
 printf 'rendered config/realmd.conf and config/mangosd.conf\n'
-

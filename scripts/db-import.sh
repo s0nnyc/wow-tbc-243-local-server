@@ -138,6 +138,15 @@ apply_sql_file "$CHARACTER_DB_NAME" "$core_dir/sql/base/characters.sql"
 apply_sql_file "$LOGS_DB_NAME" "$core_dir/sql/base/logs.sql"
 apply_gzip_sql_file "$WORLD_DB_NAME" "$full_db_gz"
 
+while IFS= read -r dbc_file; do
+  apply_sql_file "$WORLD_DB_NAME" "$dbc_file"
+done < <(find "$core_dir/sql/base/dbc/original_data" -maxdepth 1 -type f -name '*.sql' | LC_ALL=C sort)
+
+mysql_root "$WORLD_DB_NAME" <<SQL
+ALTER TABLE spell_template
+  ADD COLUMN IF NOT EXISTS AttributesServerside int unsigned NOT NULL DEFAULT 0;
+SQL
+
 if [[ -f "$tbcdb_dir/ACID/acid_tbc.sql" ]]; then
   apply_sql_file "$WORLD_DB_NAME" "$tbcdb_dir/ACID/acid_tbc.sql"
 fi
