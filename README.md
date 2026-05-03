@@ -34,6 +34,7 @@ cp .env.example .env
 ```
 
 Host dependency notes are in [docs/HOST_SETUP.md](docs/HOST_SETUP.md).
+Database import notes are in [docs/DB_IMPORT.md](docs/DB_IMPORT.md).
 
 Put extracted data in:
 

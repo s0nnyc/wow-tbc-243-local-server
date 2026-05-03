@@ -1,4 +1,5 @@
 .env
+sources/
 data/dbc/*
 data/maps/*
 data/vmaps/*
@@ -12,4 +13,3 @@ mysql/data/
 logs/
 build/
 .DS_Store
-

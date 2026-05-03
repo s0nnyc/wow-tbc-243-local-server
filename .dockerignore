@@ -1,0 +1,9 @@
+.git
+.env
+sources
+mysql/data
+logs
+data
+transcripts_out
+video_files
+
