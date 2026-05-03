@@ -1,0 +1,59 @@
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MARIADB_USER: ${MYSQL_USER}
+      MARIADB_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - ./mysql/data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  cmangos:
+    build:
+      context: .
+      dockerfile: docker/mangos-tbc/Dockerfile
+      args:
+        CMANGOS_REPO: ${CMANGOS_REPO}
+        CMANGOS_REF: ${CMANGOS_REF}
+    image: wow-tbc-243/cmangos:${CMANGOS_REF}
+    profiles: ["tools"]
+    command: ["bash", "-lc", "ls -la /opt/cmangos && sleep infinity"]
+
+  realmd:
+    image: wow-tbc-243/cmangos:${CMANGOS_REF}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${TAILSCALE_IP}:3724:3724"
+    volumes:
+      - ./config:/etc/cmangos:ro
+      - ./logs:/var/log/cmangos
+    command: ["/opt/cmangos/bin/realmd", "-c", "/etc/cmangos/realmd.conf"]
+    profiles: ["server"]
+
+  mangosd:
+    image: wow-tbc-243/cmangos:${CMANGOS_REF}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      realmd:
+        condition: service_started
+    ports:
+      - "${TAILSCALE_IP}:8085:8085"
+    volumes:
+      - ./config:/etc/cmangos:ro
+      - ./data:/opt/cmangos/data:ro
+      - ./logs:/var/log/cmangos
+    command: ["/opt/cmangos/bin/mangosd", "-c", "/etc/cmangos/mangosd.conf"]
+    profiles: ["server"]
+

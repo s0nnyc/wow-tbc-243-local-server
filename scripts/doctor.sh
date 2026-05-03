@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root_dir"
+
+failures=0
+
+check_command() {
+  local name="$1"
+  if command -v "$name" >/dev/null 2>&1; then
+    printf 'ok: %s found\n' "$name"
+  else
+    printf 'missing: %s\n' "$name"
+    failures=$((failures + 1))
+  fi
+}
+
+check_dir_has_files() {
+  local dir="$1"
+  if find "$dir" -mindepth 1 ! -name '.gitkeep' -print -quit 2>/dev/null | grep -q .; then
+    printf 'ok: %s has files\n' "$dir"
+  else
+    printf 'missing data: %s is empty\n' "$dir"
+    failures=$((failures + 1))
+  fi
+}
+
+check_command docker
+check_command git
+
+if docker compose version >/dev/null 2>&1; then
+  printf 'ok: docker compose plugin found\n'
+elif command -v docker-compose >/dev/null 2>&1; then
+  printf 'ok: legacy docker-compose found\n'
+else
+  printf 'missing: Docker Compose. Install docker-compose-plugin or docker-compose.\n'
+  failures=$((failures + 1))
+fi
+
+if [[ -f .env ]]; then
+  printf 'ok: .env exists\n'
+else
+  printf 'missing: .env, create it with: cp .env.example .env\n'
+  failures=$((failures + 1))
+fi
+
+for dir in data/dbc data/maps data/vmaps data/mmaps; do
+  check_dir_has_files "$dir"
+done
+
+if command -v tailscale >/dev/null 2>&1; then
+  if tailscale ip -4 >/dev/null 2>&1; then
+    printf 'ok: tailscale IPv4: %s\n' "$(tailscale ip -4)"
+  else
+    printf 'warn: tailscale installed but no IPv4 is active\n'
+  fi
+else
+  printf 'warn: tailscale not installed on this host\n'
+fi
+
+if [[ "$failures" -gt 0 ]]; then
+  printf '\n%d required check(s) failed.\n' "$failures"
+  exit 1
+fi
+
+printf '\nall required local checks passed.\n'

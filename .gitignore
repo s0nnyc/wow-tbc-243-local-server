@@ -1,0 +1,15 @@
+.env
+data/dbc/*
+data/maps/*
+data/vmaps/*
+data/mmaps/*
+!data/.gitkeep
+!data/dbc/.gitkeep
+!data/maps/.gitkeep
+!data/vmaps/.gitkeep
+!data/mmaps/.gitkeep
+mysql/data/
+logs/
+build/
+.DS_Store
+
