@@ -8,7 +8,10 @@ This repo expects Docker, Docker Compose, Git, and optionally Tailscale.
 sudo apt update
 sudo apt install -y docker.io docker-compose-v2 git
 sudo systemctl enable --now docker
+sudo usermod -aG docker "$USER"
 ```
+
+After adding the user to the `docker` group, log out and back in so the new group membership applies.
 
 If your distribution packages Compose as the plugin instead:
 
@@ -21,6 +24,7 @@ Verify:
 ```bash
 docker --version
 docker compose version
+docker info
 ```
 
 The helper wrapper also supports legacy `docker-compose`:
@@ -51,4 +55,3 @@ data/mmaps/
 ```
 
 The repo intentionally keeps these folders out of git.
-

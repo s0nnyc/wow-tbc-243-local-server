@@ -29,6 +29,13 @@ check_dir_has_files() {
 check_command docker
 check_command git
 
+if docker info >/dev/null 2>&1; then
+  printf 'ok: Docker daemon reachable\n'
+else
+  printf 'missing access: Docker daemon is not reachable by this user. Add the user to the docker group, then log out and back in.\n'
+  failures=$((failures + 1))
+fi
+
 if docker compose version >/dev/null 2>&1; then
   printf 'ok: docker compose plugin found\n'
 elif command -v docker-compose >/dev/null 2>&1; then
