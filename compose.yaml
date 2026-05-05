@@ -73,6 +73,7 @@ services:
         condition: service_started
     ports:
       - "${TAILSCALE_IP}:8085:8085"
+      - "127.0.0.1:3443:3443"
     volumes:
       - ./config:/etc/cmangos:ro
       - ./data:/opt/cmangos/data:ro

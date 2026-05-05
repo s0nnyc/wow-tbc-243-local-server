@@ -59,6 +59,12 @@ replace_setting config/mangosd.conf "LogsDatabaseInfo" "\"db;3306;${MYSQL_USER};
 replace_setting config/mangosd.conf "WorldServerPort" "$REALM_PORT"
 replace_setting config/mangosd.conf "BindIP" "\"0.0.0.0\""
 replace_setting config/mangosd.conf "Console.Enable" "0"
+replace_setting config/mangosd.conf "Ra.Enable" "1"
+replace_setting config/mangosd.conf "Ra.IP" "\"0.0.0.0\""
+replace_setting config/mangosd.conf "Ra.Port" "3443"
+replace_setting config/mangosd.conf "Ra.MinLevel" "3"
+replace_setting config/mangosd.conf "Ra.Secure" "1"
+replace_setting config/mangosd.conf "Ra.Restricted" "0"
 replace_setting config/mangosd.conf "mmap.enabled" "$ENABLE_MMAPS"
 
 printf 'rendered config/realmd.conf and config/mangosd.conf\n'

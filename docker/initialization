@@ -1,0 +1,5 @@
+bash
+
+cd /home/altaira/GIT/wow-tbc-243-local-server
+sg docker -c './scripts/compose.sh --profile server up -d'
+sg docker -c './scripts/compose.sh --profile server ps'
