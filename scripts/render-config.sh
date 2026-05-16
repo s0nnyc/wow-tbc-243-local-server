@@ -20,8 +20,9 @@ ENABLE_MMAPS="${ENABLE_MMAPS:-0}"
 core_dir="$root_dir/sources/mangos-tbc"
 realmd_template="$core_dir/src/realmd/realmd.conf.dist.in"
 mangosd_template="$core_dir/src/mangosd/mangosd.conf.dist.in"
+playerbot_template="$core_dir/src/game/PlayerBot/playerbot.conf.dist.in"
 
-for path in "$realmd_template" "$mangosd_template"; do
+for path in "$realmd_template" "$mangosd_template" "$playerbot_template"; do
   if [[ ! -f "$path" ]]; then
     printf 'missing required source file: %s\n' "$path" >&2
     printf 'run ./scripts/fetch-sources.sh first.\n' >&2
@@ -40,8 +41,9 @@ replace_setting() {
 
 cp "$realmd_template" config/realmd.conf
 cp "$mangosd_template" config/mangosd.conf
+cp "$playerbot_template" config/playerbot.conf
 
-sed -i 's#@CMAKE_INSTALL_PREFIX@#/opt/cmangos#g' config/realmd.conf config/mangosd.conf
+sed -i 's#@CMAKE_INSTALL_PREFIX@#/opt/cmangos#g' config/realmd.conf config/mangosd.conf config/playerbot.conf
 
 replace_setting config/realmd.conf "LoginDatabaseInfo" "\"db;3306;${MYSQL_USER};${MYSQL_PASSWORD};${REALM_DB_NAME}\""
 replace_setting config/realmd.conf "LogsDir" "\"/var/log/cmangos\""
@@ -67,4 +69,8 @@ replace_setting config/mangosd.conf "Ra.Secure" "1"
 replace_setting config/mangosd.conf "Ra.Restricted" "0"
 replace_setting config/mangosd.conf "mmap.enabled" "$ENABLE_MMAPS"
 
-printf 'rendered config/realmd.conf and config/mangosd.conf\n'
+replace_setting config/playerbot.conf "PlayerbotAI.DisableBots" "0"
+replace_setting config/playerbot.conf "PlayerbotAI.MaxNumBots" "${PLAYERBOT_MAX_NUM_BOTS:-24}"
+replace_setting config/playerbot.conf "PlayerbotAI.RestrictBotLevel" "80"
+
+printf 'rendered config/realmd.conf, config/mangosd.conf and config/playerbot.conf\n'

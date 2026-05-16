@@ -1,0 +1,182 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Tailscale-only EC2 host for the WoW TBC 2.4.3 Docker stack.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC that will contain the EC2 instance.
+
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Public subnet with outbound internet access.
+
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues:
+      - t3.micro
+      - t3a.small
+      - t3.small
+      - t3a.medium
+      - t3.medium
+      - m7i.large
+      - m7i.xlarge
+      - m7i.2xlarge
+    Description: x86_64 instance type. Keep x86_64 if copying the local Docker image.
+
+  RootVolumeSize:
+    Type: Number
+    Default: 60
+    MinValue: 40
+    MaxValue: 250
+    Description: Root EBS gp3 volume size in GiB.
+
+  KeyName:
+    Type: String
+    Default: ""
+    Description: Optional EC2 key pair name for SSH over Tailscale.
+
+  TailscaleAuthKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: Optional reusable/ephemeral Tailscale auth key for unattended VPN enrollment.
+
+  TailscaleHostname:
+    Type: String
+    Default: wow-tbc-243
+    Description: Hostname registered in Tailscale if an auth key is provided.
+
+  UbuntuAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Latest Ubuntu 24.04 amd64 AMI from Canonical's public SSM parameter.
+
+Conditions:
+  HasKeyName: !Not [!Equals [!Ref KeyName, ""]]
+  HasTailscaleAuthKey: !Not [!Equals [!Ref TailscaleAuthKey, ""]]
+
+Resources:
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - Key: Project
+          Value: wow-tbc-243
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref InstanceRole
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: No public inbound ports; access the game server through Tailscale.
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub ${AWS::StackName}-sg
+        - Key: Project
+          Value: wow-tbc-243
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref UbuntuAmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      KeyName: !If [HasKeyName, !Ref KeyName, !Ref AWS::NoValue]
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: true
+          DeviceIndex: 0
+          GroupSet:
+            - !Ref SecurityGroup
+          SubnetId: !Ref SubnetId
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: !Ref RootVolumeSize
+            DeleteOnTermination: true
+            Encrypted: true
+      Tags:
+        - Key: Name
+          Value: !Ref TailscaleHostname
+        - Key: Project
+          Value: wow-tbc-243
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/usr/bin/env bash
+            set -euxo pipefail
+
+            export DEBIAN_FRONTEND=noninteractive
+
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              ca-certificates \
+              curl \
+              docker.io \
+              docker-compose-v2 \
+              git \
+              jq \
+              rsync \
+              unzip
+
+            systemctl enable --now docker
+            usermod -aG docker ubuntu || true
+
+            if command -v snap >/dev/null 2>&1; then
+              snap list amazon-ssm-agent >/dev/null 2>&1 || snap install amazon-ssm-agent --classic || true
+              systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service || true
+            fi
+
+            curl -fsSL https://tailscale.com/install.sh | sh
+            systemctl enable --now tailscaled
+
+            install -d -o ubuntu -g ubuntu /opt/wow-tbc-243-local-server
+            install -d -o ubuntu -g ubuntu /opt/wow-tbc-transfer
+
+            if [ "${EnrollTailscale}" = "true" ]; then
+              tailscale up --auth-key="${TailscaleAuthKey}" --hostname="${TailscaleHostname}"
+            fi
+
+            cat >/etc/profile.d/wow-tbc.sh <<'EOF'
+            export WOW_TBC_ROOT=/opt/wow-tbc-243-local-server
+            EOF
+          - EnrollTailscale: !If [HasTailscaleAuthKey, "true", "false"]
+
+Outputs:
+  InstanceId:
+    Description: EC2 instance id.
+    Value: !Ref Instance
+
+  SecurityGroupId:
+    Description: Security group with no public inbound ports.
+    Value: !Ref SecurityGroup
+
+  SsmSessionCommand:
+    Description: AWS CLI command for a shell through Systems Manager.
+    Value: !Sub aws ssm start-session --target ${Instance}
+
+  StopCommand:
+    Description: AWS CLI command to stop compute billing.
+    Value: !Sub aws ec2 stop-instances --instance-ids ${Instance}
+
+  StartCommand:
+    Description: AWS CLI command to start the instance again.
+    Value: !Sub aws ec2 start-instances --instance-ids ${Instance}

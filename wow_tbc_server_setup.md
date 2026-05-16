@@ -46,18 +46,32 @@ Client → Tailscale → AWS EC2 → mangosd + realmd → MariaDB
 
 ## 4. AWS Setup
 
-### Recommended instance
+For the current budget-first implementation, use the AWS CLI / CloudFormation workflow in:
+
+- [docs/AWS_CLI_DEPLOY.md](docs/AWS_CLI_DEPLOY.md)
+
+The original large-instance recommendation below is for raid/bot load testing, not for the first always-affordable deployment.
+
+### Recommended first instance
+- t3.small or t3a.small (2 vCPU / 2 GB RAM)
+- Use for login, questing, testing, and small sessions
+- Stop when unused to keep monthly cost low
+
+### Recommended raid/bot instance
 - m7i.2xlarge (8 vCPU / 32 GB RAM)
+- Resize temporarily for raids or heavy bot testing, then scale back down
 
 ### Disk
-- 100 GB gp3
+- 60 GB gp3 for the first AWS move
+- 100 GB gp3 if keeping extra logs, snapshots, and full extracted navigation data
 
 ### OS
 - Ubuntu 24.04
 
 ### Security Group
 Inbound:
-- NONE (or SSH only from your IP)
+- NONE for public internet
+- Use Tailscale for WoW traffic and AWS SSM for AWS CLI shell access
 
 Outbound:
 - Allow all

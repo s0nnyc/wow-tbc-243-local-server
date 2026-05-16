@@ -22,12 +22,13 @@ services:
       args:
         CMANGOS_REPO: ${CMANGOS_REPO}
         CMANGOS_REF: ${CMANGOS_REF}
-        BUILD_JOBS: ${BUILD_JOBS:-2}
+        BUILD_JOBS: ${BUILD_JOBS:-6}
         PCH: ${PCH:-0}
         BUILD_GAME_SERVER: "ON"
         BUILD_LOGIN_SERVER: "ON"
         BUILD_SCRIPTDEV: "ON"
         BUILD_EXTRACTORS: "ON"
+        BUILD_DEPRECATED_PLAYERBOT: "ON"
     image: wow-tbc-243/cmangos:${CMANGOS_REF}
     profiles: ["tools"]
     command: ["bash", "-lc", "ls -la /opt/cmangos && sleep infinity"]
@@ -39,7 +40,7 @@ services:
       args:
         CMANGOS_REPO: ${CMANGOS_REPO}
         CMANGOS_REF: ${CMANGOS_REF}
-        BUILD_JOBS: ${EXTRACTOR_BUILD_JOBS:-1}
+        BUILD_JOBS: ${EXTRACTOR_BUILD_JOBS:-2}
         PCH: "0"
         BUILD_GAME_SERVER: "OFF"
         BUILD_LOGIN_SERVER: "OFF"
@@ -78,5 +79,5 @@ services:
       - ./config:/etc/cmangos:ro
       - ./data:/opt/cmangos/data:ro
       - ./logs:/var/log/cmangos
-    command: ["/opt/cmangos/bin/mangosd", "-c", "/etc/cmangos/mangosd.conf"]
+    command: ["/opt/cmangos/bin/mangosd", "-c", "/etc/cmangos/mangosd.conf", "-p", "/etc/cmangos/playerbot.conf"]
     profiles: ["server"]

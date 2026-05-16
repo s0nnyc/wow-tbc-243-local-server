@@ -1,0 +1,93 @@
+diff --git a/src/game/PlayerBot/AI/PlayerbotHunterAI.cpp b/src/game/PlayerBot/AI/PlayerbotHunterAI.cpp
+index 9c34ef3..089bb55 100644
+--- a/src/game/PlayerBot/AI/PlayerbotHunterAI.cpp
++++ b/src/game/PlayerBot/AI/PlayerbotHunterAI.cpp
+@@ -480,6 +480,6 @@ void PlayerbotHunterAI::DoNonCombatActions()
+                         int32 benefit = pet->GetCurrentFoodBenefitLevel(pItemProto->ItemLevel) * 15; // nutritional value of food
+                         DEBUG_LOG("FEED_PET benefit (%i)", benefit);
+-                        m_bot.DestroyItemCount(pItem, count, true); // remove item from inventory
++                        m_bot.DestroyItemCount(pItemProto->ItemId, count, true); // remove item from inventory
+                         m_bot.CastCustomSpell(&m_bot, PET_FEED, &benefit, nullptr, nullptr, TRIGGERED_OLD_TRIGGERED); // feed pet
+                         m_ai.TellMaster("feeding pet.");
+                         m_ai.SetIgnoreUpdateTime(10);
+@@ -508,6 +508,6 @@ void PlayerbotHunterAI::DoNonCombatActions()
+                                 // caster->CastSpell(caster, 23355, TRIGGERED_OLD_TRIGGERED); // pet feed visual
+                                 uint32 count = 1; // number of items used
+                                 int32 benefit = pet->GetCurrentFoodBenefitLevel(pItemProto->ItemLevel) * 15; // nutritional value of food
+-                                m_bot.DestroyItemCount(pItem, count, true); // remove item from inventory
++                                m_bot.DestroyItemCount(pItemProto->ItemId, count, true); // remove item from inventory
+                                 m_bot.CastCustomSpell(&m_bot, PET_FEED, &benefit, nullptr, nullptr, TRIGGERED_OLD_TRIGGERED); // feed pet
+                                 m_ai.TellMaster("feeding pet.");
+                                 m_ai.SetIgnoreUpdateTime(10);
+diff --git a/src/game/PlayerBot/AI/PlayerbotPaladinAI.cpp b/src/game/PlayerBot/AI/PlayerbotPaladinAI.cpp
+index f3c9997..9151490 100644
+--- a/src/game/PlayerBot/AI/PlayerbotPaladinAI.cpp
++++ b/src/game/PlayerBot/AI/PlayerbotPaladinAI.cpp
+@@ -685,7 +685,7 @@ bool PlayerbotPaladinAI::BuffHelper(PlayerbotAI* ai, uint32 spellId, Unit* targe
+             }
+             break;
+         case CLASS_HUNTER:
+-            if (pet && ai->CanReceiveSpecificSpell(SPELL_BLESSING, pet) && !pet->HasAuraType(SPELL_AURA_MOD_UNATTACKABLE))
++            if (pet && !pet->HasAuraType(SPELL_AURA_MOD_UNATTACKABLE))
+             {
+                 petSpellId = c->BLESSING_OF_MIGHT;
+                 if (!petSpellId)
+@@ -710,7 +710,7 @@ bool PlayerbotPaladinAI::BuffHelper(PlayerbotAI* ai, uint32 spellId, Unit* targe
+             }
+             break;
+         case CLASS_WARLOCK:
+-            if (pet && ai->CanReceiveSpecificSpell(SPELL_BLESSING, pet) && !pet->HasAuraType(SPELL_AURA_MOD_UNATTACKABLE))
++            if (pet && !pet->HasAuraType(SPELL_AURA_MOD_UNATTACKABLE))
+             {
+                 if (pet->GetPowerType() == POWER_MANA)
+                     petSpellId = c->BLESSING_OF_WISDOM;
+diff --git a/src/game/PlayerBot/Base/PlayerbotAI.cpp b/src/game/PlayerBot/Base/PlayerbotAI.cpp
+index c335c1c..1cce7bd 100644
+--- a/src/game/PlayerBot/Base/PlayerbotAI.cpp
++++ b/src/game/PlayerBot/Base/PlayerbotAI.cpp
+@@ -5655,15 +5655,8 @@ SpellCastResult PlayerbotAI::SelfBuff(uint32 spellId)
+ // Checks if spell is single per target per caster and will make any effect on target
+ bool PlayerbotAI::CanReceiveSpecificSpell(uint8 spec, Unit* target) const
+ {
+-    if (IsSpellSpecificUniquePerCaster(SpellSpecific(spec)))
+-    {
+-        Unit::SpellAuraHolderMap holders = target->GetSpellAuraHolderMap();
+-        Unit::SpellAuraHolderMap::iterator it;
+-        for (it = holders.begin(); it != holders.end(); ++it)
+-            if ((*it).second->GetCasterGuid() == m_bot->GetObjectGuid() && GetSpellSpecific((*it).second->GetId()) == SpellSpecific(spec))
+-                return false;
+-    }
+-    return true;
++    // SpellSpecific helpers were removed from the current core API.
++    return target != nullptr;
+ }
+ 
+ uint8 PlayerbotAI::_findItemSlot(Item* target)
+@@ -10811,10 +10804,11 @@ void PlayerbotAI::_HandleCommandSkill(std::string& text, Player& fromPlayer)
+                     break;
+ 
+                 uint32 reqLevel = 0;
+-                if (!tSpell->learnedSpell && !m_bot->IsSpellFitByClassAndRace(tSpell->learnedSpell, &reqLevel))
++                uint32 learnedSpell = tSpell->learnedSpell.empty() ? 0 : (tSpell->learnedSpell.size() > 1 ? tSpell->learnedSpell[1] : tSpell->learnedSpell[0]);
++                if (learnedSpell && !m_bot->IsSpellFitByClassAndRace(learnedSpell, &reqLevel))
+                     continue;
+ 
+-                if (sSpellMgr.IsPrimaryProfessionFirstRankSpell(tSpell->learnedSpell) && m_bot->HasSpell(tSpell->learnedSpell))
++                if (learnedSpell && sSpellMgr.IsPrimaryProfessionFirstRankSpell(learnedSpell) && m_bot->HasSpell(learnedSpell))
+                     continue;
+ 
+                 reqLevel = tSpell->isProvidedReqLevel ? tSpell->reqLevel : std::max(reqLevel, tSpell->reqLevel);
+@@ -10953,10 +10947,11 @@ bool PlayerbotAI::_HandleCommandSkillLearnHelper(TrainerSpell const* tSpell, uin
+         return false;
+ 
+     uint32 reqLevel = 0;
+-    if (!tSpell->learnedSpell && !m_bot->IsSpellFitByClassAndRace(tSpell->learnedSpell, &reqLevel))
++    uint32 learnedSpell = tSpell->learnedSpell.empty() ? 0 : (tSpell->learnedSpell.size() > 1 ? tSpell->learnedSpell[1] : tSpell->learnedSpell[0]);
++    if (learnedSpell && !m_bot->IsSpellFitByClassAndRace(learnedSpell, &reqLevel))
+         return false;
+ 
+-    if (sSpellMgr.IsPrimaryProfessionFirstRankSpell(tSpell->learnedSpell) && m_bot->HasSpell(tSpell->learnedSpell))
++    if (learnedSpell && sSpellMgr.IsPrimaryProfessionFirstRankSpell(learnedSpell) && m_bot->HasSpell(learnedSpell))
+         return false;
+ 
+     reqLevel = tSpell->isProvidedReqLevel ? tSpell->reqLevel : std::max(reqLevel, tSpell->reqLevel);

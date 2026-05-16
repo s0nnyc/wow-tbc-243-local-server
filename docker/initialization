@@ -3,3 +3,10 @@ bash
 cd /home/altaira/GIT/wow-tbc-243-local-server
 sg docker -c './scripts/compose.sh --profile server up -d'
 sg docker -c './scripts/compose.sh --profile server ps'
+
+
+bash
+
+./scripts/endgame-template.py --list-profiles
+./scripts/endgame-template.py apply CharacterName restoration-shaman --dry-run
+./scripts/endgame-template.py apply CharacterName restoration-shaman

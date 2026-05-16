@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "source": {
+    "name": "WOWTBC.GG BiS Lists",
+    "base_url": "https://wowtbc.gg/page-data/bis-list/{slug}/page-data.json",
+    "phase": "swp"
+  },
+  "defaults": {
+    "level": 70,
+    "money_copper": 10000000,
+    "bag_items": [
+      21876
+    ],
+    "learn_class_spells": true,
+    "learn_talents": true,
+    "max_weapon_skills": true,
+    "max_armor_skills": true
+  },
+  "profiles": {
+    "balance-druid": { "class_id": 11, "class_name": "Druid", "role": "caster", "professions": [197, 333] },
+    "feral-dps-druid": { "class_id": 11, "class_name": "Druid", "role": "melee", "professions": [165, 755] },
+    "feral-tank-druid": { "class_id": 11, "class_name": "Druid", "role": "tank", "professions": [165, 755] },
+    "restoration-druid": { "class_id": 11, "class_name": "Druid", "role": "healer", "professions": [197, 333] },
+
+    "beast-mastery-hunter": { "class_id": 3, "class_name": "Hunter", "role": "ranged", "professions": [165, 755] },
+    "marksmanship-hunter": { "class_id": 3, "class_name": "Hunter", "role": "ranged", "professions": [165, 755] },
+    "survival-hunter": { "class_id": 3, "class_name": "Hunter", "role": "ranged", "professions": [165, 755] },
+
+    "arcane-mage": { "class_id": 8, "class_name": "Mage", "role": "caster", "professions": [197, 333] },
+    "fire-mage": { "class_id": 8, "class_name": "Mage", "role": "caster", "professions": [197, 333] },
+    "frost-mage": { "class_id": 8, "class_name": "Mage", "role": "caster", "professions": [197, 333] },
+
+    "holy-paladin": { "class_id": 2, "class_name": "Paladin", "role": "healer", "professions": [755, 333] },
+    "protection-paladin": { "class_id": 2, "class_name": "Paladin", "role": "tank", "professions": [164, 755] },
+    "retribution-paladin": { "class_id": 2, "class_name": "Paladin", "role": "melee", "professions": [164, 755] },
+
+    "holy-priest": { "class_id": 5, "class_name": "Priest", "role": "healer", "professions": [197, 333] },
+    "shadow-priest": { "class_id": 5, "class_name": "Priest", "role": "caster", "professions": [197, 333] },
+
+    "assassination-rogue": { "class_id": 4, "class_name": "Rogue", "role": "melee", "professions": [165, 755] },
+    "combat-rogue": { "class_id": 4, "class_name": "Rogue", "role": "melee", "professions": [165, 755] },
+    "subtlety-rogue": { "class_id": 4, "class_name": "Rogue", "role": "melee", "professions": [165, 755] },
+
+    "elemental-shaman": { "class_id": 7, "class_name": "Shaman", "role": "caster", "professions": [165, 755] },
+    "enhancement-shaman": { "class_id": 7, "class_name": "Shaman", "role": "melee", "professions": [165, 755] },
+    "restoration-shaman": { "class_id": 7, "class_name": "Shaman", "role": "healer", "professions": [165, 755] },
+
+    "affliction-warlock": { "class_id": 9, "class_name": "Warlock", "role": "caster", "professions": [197, 333] },
+    "demonology-warlock": { "class_id": 9, "class_name": "Warlock", "role": "caster", "professions": [197, 333] },
+    "destruction-warlock": { "class_id": 9, "class_name": "Warlock", "role": "caster", "professions": [197, 333] },
+
+    "arms-warrior": { "class_id": 1, "class_name": "Warrior", "role": "melee", "professions": [164, 755] },
+    "fury-warrior": { "class_id": 1, "class_name": "Warrior", "role": "melee", "professions": [164, 755] },
+    "protection-warrior": { "class_id": 1, "class_name": "Warrior", "role": "tank", "professions": [164, 755] }
+  }
+}

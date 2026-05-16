@@ -37,6 +37,8 @@ Host dependency notes are in [docs/HOST_SETUP.md](docs/HOST_SETUP.md).
 Database import notes are in [docs/DB_IMPORT.md](docs/DB_IMPORT.md).
 Runtime config notes are in [docs/CONFIG.md](docs/CONFIG.md).
 Client data extraction notes are in [docs/CLIENT_DATA.md](docs/CLIENT_DATA.md).
+AWS CLI deployment notes are in [docs/AWS_CLI_DEPLOY.md](docs/AWS_CLI_DEPLOY.md).
+End-game character template notes are in [docs/ENDGAME_TEMPLATES.md](docs/ENDGAME_TEMPLATES.md).
 
 Put extracted data in:
 
