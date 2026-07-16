@@ -100,6 +100,10 @@ CLASS_WEAPON_SKILLS = {
     11: [54, 136, 160, 173, 473],
 }
 
+CLASS_UTILITY_ITEMS = {
+    7: [5175, 5176, 5177, 5178],  # Earth, Fire, Water, and Air totems
+}
+
 SKILL_SPELLS = {
     43: 201,
     44: 196,
@@ -381,6 +385,7 @@ def class_spell_ids(class_id, race_id, include_talents):
         if row_class_mask or row_race_mask:
             spell_ids.add(spell_id)
 
+    talent_spell_ids = set()
     if include_talents:
         tabs = DBC(DBC_DIR / "TalentTab.dbc")
         class_tabs = {row[0] for row in tabs.records if row[20] & class_mask}
@@ -390,16 +395,37 @@ def class_spell_ids(class_id, race_id, include_talents):
                 continue
             ranks = [spell for spell in row[4:9] if spell]
             if ranks:
-                spell_ids.add(ranks[-1])
+                talent_spell_ids.add(ranks[-1])
+
+    spell_ids.update(talent_spell_ids)
 
     if not spell_ids:
         return []
     ids = ",".join(str(spell_id) for spell_id in sorted(spell_ids))
+    talent_filter = ""
+    if talent_spell_ids:
+        talent_ids = ",".join(str(spell_id) for spell_id in sorted(talent_spell_ids))
+        talent_filter = f" OR Id IN ({talent_ids})"
     valid = mysql(
         "SELECT Id FROM tbcmangos.spell_template "
-        f"WHERE Id IN ({ids}) AND SpellLevel > 0 AND SpellName NOT LIKE '%Deprecated%';"
+        f"WHERE Id IN ({ids}) AND (SpellLevel > 0{talent_filter}) "
+        "AND SpellName NOT LIKE '%Deprecated%';"
     )
-    return [int(line) for line in valid.splitlines() if line.strip()]
+    valid_ids = {int(line) for line in valid.splitlines() if line.strip()}
+    if valid_ids:
+        valid_list = ",".join(str(spell_id) for spell_id in sorted(valid_ids))
+        taught = mysql(
+            "SELECT trigger_spell FROM ("
+            "SELECT EffectTriggerSpell1 AS trigger_spell FROM tbcmangos.spell_template "
+            f"WHERE Id IN ({valid_list}) AND Effect1=36 UNION "
+            "SELECT EffectTriggerSpell2 FROM tbcmangos.spell_template "
+            f"WHERE Id IN ({valid_list}) AND Effect2=36 UNION "
+            "SELECT EffectTriggerSpell3 FROM tbcmangos.spell_template "
+            f"WHERE Id IN ({valid_list}) AND Effect3=36"
+            ") learned WHERE trigger_spell > 0;"
+        )
+        valid_ids.update(int(line) for line in taught.splitlines() if line.strip())
+    return sorted(valid_ids)
 
 
 def skill_spell_ids(skill_ids):
@@ -559,9 +585,13 @@ def socket_and_enchant(subjects, item_plans, dry_run):
     return {"updated": len(updates), "unresolved_enchants": sorted(set(unresolved))}
 
 
-def equip_direct(char, item_plans, bag_items, dry_run):
+def equip_direct(char, item_plans, bag_items, utility_items, dry_run):
     if dry_run:
-        return {"equipped": len([p for p in item_plans if p["slot_key"] in EQUIPMENT_SLOTS]), "bags": len(bag_items)}
+        return {
+            "equipped": len([p for p in item_plans if p["slot_key"] in EQUIPMENT_SLOTS]),
+            "bags": len(bag_items),
+            "utility": len(utility_items),
+        }
 
     rows = mysql("SELECT COALESCE(MAX(guid), 0) FROM tbccharacters.item_instance;").splitlines()
     next_item_guid = int(rows[0]) + 1 if rows else 1
@@ -618,6 +648,23 @@ def equip_direct(char, item_plans, bag_items, dry_run):
     for index, entry in enumerate(bag_items):
         add_item(int(entry), 19 + index, "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ")
 
+    owned_rows = mysql(
+        "SELECT ii.itemEntry FROM tbccharacters.character_inventory ci "
+        "JOIN tbccharacters.item_instance ii ON ii.guid=ci.item "
+        f"WHERE ci.guid={guid};"
+    ).splitlines()
+    owned_entries = {int(row) for row in owned_rows if row.strip()}
+    occupied_rows = mysql(
+        "SELECT slot FROM tbccharacters.character_inventory "
+        f"WHERE guid={guid} AND bag=0 AND slot BETWEEN 23 AND 38;"
+    ).splitlines()
+    free_slots = [slot for slot in range(23, 39) if slot not in {int(row) for row in occupied_rows if row.strip()}]
+    missing_utility = [int(entry) for entry in utility_items if int(entry) not in owned_entries]
+    if len(missing_utility) > len(free_slots):
+        raise RuntimeError("Not enough backpack slots for required class items.")
+    for entry, slot in zip(missing_utility, free_slots):
+        add_item(entry, slot, "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ")
+
     statements.append(
         "UPDATE tbccharacters.characters "
         f"SET equipmentCache={sql_quote(' '.join(str(v) for v in equipment_cache) + ' ')} "
@@ -625,7 +672,7 @@ def equip_direct(char, item_plans, bag_items, dry_run):
     )
     if statements:
         mysql("\n".join(statements))
-    return {"equipped": len(used_slots), "bags": len(bag_items)}
+    return {"equipped": len(used_slots), "bags": len(bag_items), "utility": len(missing_utility)}
 
 
 def profile_from_config(config, name):
@@ -666,7 +713,8 @@ def apply(args):
     gem_map = gem_enchant_map()
     enchant_map = enchant_name_map()
 
-    item_ids = list(defaults.get("bag_items", []))
+    utility_items = CLASS_UTILITY_ITEMS.get(profile["class_id"], [])
+    item_ids = list(defaults.get("bag_items", [])) + utility_items
     item_plans = []
     unresolved_items = []
     unresolved_gems = []
@@ -696,7 +744,7 @@ def apply(args):
 
     state = apply_character_state(char, profile, defaults, args.dry_run)
     if args.equip_direct:
-        equipment = equip_direct(char, item_plans, defaults.get("bag_items", []), args.dry_run)
+        equipment = equip_direct(char, item_plans, defaults.get("bag_items", []), utility_items, args.dry_run)
         subjects = []
         mailed = {"updated": 0, "unresolved_enchants": []}
     elif args.skip_mail:
@@ -712,7 +760,10 @@ def apply(args):
     print(f"profile:   {args.profile} phase={phase}")
     print(f"state:     level {defaults['level']}, {defaults['money_copper'] // 10000}g, {state['skills']} skills, {state['spells']} spells")
     if equipment:
-        print(f"equip:     {equipment['equipped']} item(s), {equipment['bags']} bag(s)")
+        print(
+            f"equip:     {equipment['equipped']} item(s), {equipment['bags']} bag(s), "
+            f"{equipment['utility']} class item(s)"
+        )
     else:
         print(f"mail:      {len(item_ids)} items in {len(subjects)} mail(s)")
         print(f"enchants:  {mailed['updated']} mailed item instance(s) updated")

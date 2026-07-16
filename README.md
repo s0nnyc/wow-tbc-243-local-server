@@ -39,6 +39,7 @@ Runtime config notes are in [docs/CONFIG.md](docs/CONFIG.md).
 Client data extraction notes are in [docs/CLIENT_DATA.md](docs/CLIENT_DATA.md).
 AWS CLI deployment notes are in [docs/AWS_CLI_DEPLOY.md](docs/AWS_CLI_DEPLOY.md).
 End-game character template notes are in [docs/ENDGAME_TEMPLATES.md](docs/ENDGAME_TEMPLATES.md).
+Automatic raid scaling notes are in [docs/FIVE_PLAYER_RAIDS.md](docs/FIVE_PLAYER_RAIDS.md).
 
 Put extracted data in:
 
@@ -55,7 +56,7 @@ Build the server image:
 ./scripts/compose.sh build cmangos
 ```
 
-The default build is intentionally capped at `BUILD_JOBS=2` and `PCH=0` in `.env.example` to avoid memory spikes on local machines.
+The default build is capped at `BUILD_JOBS=6` and `PCH=0` in `.env.example` for this workstation.
 
 Start MariaDB only:
 

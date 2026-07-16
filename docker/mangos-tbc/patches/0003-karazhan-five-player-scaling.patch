@@ -1,0 +1,174 @@
+diff --git a/src/game/Entities/Creature.cpp b/src/game/Entities/Creature.cpp
+index aa14f53..1a8fdbc 100644
+--- a/src/game/Entities/Creature.cpp
++++ b/src/game/Entities/Creature.cpp
+@@ -146,7 +146,8 @@ Creature::Creature(CreatureSubtype subtype) : Unit(),
+     m_isInvisible(false), m_ignoreMMAP(false), m_forceAttackingCapability(false),
+     m_settings(this),
+     m_countSpawns(false),
+-    m_creatureGroup(nullptr), m_imposedCooldown(false), m_healthMultiplier(1.f), m_damageMultiplier(1.f), m_baseAP(0), m_baseRAP(0),
++    m_creatureGroup(nullptr), m_imposedCooldown(false), m_healthMultiplier(1.f), m_damageMultiplier(1.f),
++    m_dynamicRaidHealthScale(1.f), m_dynamicRaidDamageScale(1.f), m_baseAP(0), m_baseRAP(0),
+     m_creatureInfo(nullptr), m_mountInfo(nullptr),
+     m_combatOnlyStealth(false)
+ {
+@@ -160,6 +161,37 @@ Creature::~Creature()
+     CleanupsBeforeDelete();
+ }
+ 
++void Creature::ApplyDynamicRaidScaling()
++{
++    if (IsPet() || IsControlledByPlayer() || !GetMap()->IsRaid() || !sWorld.IsRaidScalingMap(GetMapId()))
++        return;
++
++    uint32 playerCount = 0;
++    for (auto const& playerRef : GetMap()->GetPlayers())
++    {
++        Player* player = playerRef.getSource();
++#ifdef ENABLE_PLAYERBOTS
++        if (player && !player->GetPlayerbotAI())
++#else
++        if (player)
++#endif
++            ++playerCount;
++    }
++
++    float healthScale = sWorld.GetRaidHealthScale(playerCount);
++    float healthPercent = GetHealthPercent();
++    uint32 unscaledMaxHealth = uint32(float(GetMaxHealth()) / m_dynamicRaidHealthScale + 0.5f);
++    uint32 scaledMaxHealth = std::max<uint32>(1, uint32(float(unscaledMaxHealth) * healthScale + 0.5f));
++
++    SetMaxHealth(scaledMaxHealth);
++    SetHealth(std::max<uint32>(1, uint32(float(scaledMaxHealth) * healthPercent / 100.0f + 0.5f)));
++    m_dynamicRaidHealthScale = healthScale;
++    m_dynamicRaidDamageScale = sWorld.GetRaidDamageScale(playerCount);
++
++    sLog.outDebug("Dynamic raid scaling: map %u creature %u players %u health %.2f damage %.2f",
++        GetMapId(), GetEntry(), playerCount, m_dynamicRaidHealthScale, m_dynamicRaidDamageScale);
++}
++
+ void Creature::CleanupsBeforeDelete()
+ {
+ 
+diff --git a/src/game/Entities/Creature.h b/src/game/Entities/Creature.h
+index 82eb7c8..5c886bb 100644
+--- a/src/game/Entities/Creature.h
++++ b/src/game/Entities/Creature.h
+@@ -824,6 +824,9 @@ class Creature : public Unit
+ 
+         void SetInCombatWithZone(bool checkAttackability = true);
+ 
++        void ApplyDynamicRaidScaling();
++        float GetDynamicRaidDamageScale() const { return m_dynamicRaidDamageScale; }
++
+         bool HasQuest(uint32 quest_id) const override;
+         bool HasInvolvedQuest(uint32 quest_id)  const override;
+ 
+@@ -1045,6 +1048,8 @@ class Creature : public Unit
+ 
+         float m_healthMultiplier;
+         float m_damageMultiplier;
++        float m_dynamicRaidHealthScale;
++        float m_dynamicRaidDamageScale;
+         float m_baseAP;
+         float m_baseRAP;
+ 
+diff --git a/src/game/Entities/Unit.cpp b/src/game/Entities/Unit.cpp
+index 52be7ce..98a3cb8 100644
+--- a/src/game/Entities/Unit.cpp
++++ b/src/game/Entities/Unit.cpp
+@@ -932,6 +932,14 @@ void Unit::FallSuicide()
+ 
+ uint32 Unit::DealDamage(Unit* dealer, Unit* victim, uint32 damage, CleanDamage const* cleanDamage, DamageEffectType damagetype, SpellSchoolMask damageSchoolMask, SpellEntry const* spellInfo, bool durabilityLoss, Spell* spell)
+ {
++    if (damage && dealer && victim && dealer != victim && damagetype != INSTAKILL &&
++            dealer->GetTypeId() == TYPEID_UNIT && !dealer->IsControlledByPlayer() && victim->IsControlledByPlayer())
++    {
++        float damageScale = static_cast<Creature*>(dealer)->GetDynamicRaidDamageScale();
++        if (damageScale < 1.0f)
++            damage = std::max<uint32>(1, uint32(float(damage) * damageScale + 0.5f));
++    }
++
+     // remove affects from attacker at any non-DoT damage (including 0 damage)
+     if (damagetype != DOT && damagetype != INSTAKILL)
+     {
+@@ -8407,6 +8415,8 @@ void Unit::SetInCombatState(bool PvP, Unit* enemy)
+     {
+         Creature* creature = static_cast<Creature*>(this);
+ 
++        creature->ApplyDynamicRaidScaling();
++
+         m_damageByOthers = 0;
+ 
+         // clear stand state if set in addon - else script has to do it on its own
+diff --git a/src/game/World/World.cpp b/src/game/World/World.cpp
+index cd7a3b8..a84c8bf 100644
+--- a/src/game/World/World.cpp
++++ b/src/game/World/World.cpp
+@@ -397,6 +397,32 @@ void World::LoadConfigSettings(bool reload)
+     SetPlayerLimit(sConfig.GetIntDefault("PlayerLimit", DEFAULT_PLAYER_LIMIT), true);
+     SetMotd(sConfig.GetStringDefault("Motd", "Welcome to the Massive Network Game Object Server."));
+ 
++    setConfig(CONFIG_BOOL_DYNAMIC_RAID_SCALING, "RaidScaling.Enable", false);
++    m_dynamicRaidScalingMapIds.clear();
++    std::string raidScalingMaps = sConfig.GetStringDefault("RaidScaling.MapIds", "532");
++    if (!raidScalingMaps.empty())
++    {
++        unsigned int pos = 0;
++        unsigned int id;
++        VMAP::VMapFactory::chompAndTrim(raidScalingMaps);
++        while (VMAP::VMapFactory::getNextId(raidScalingMaps, pos, id))
++            m_dynamicRaidScalingMapIds.insert(id);
++    }
++
++    auto loadRaidScalingCurve = [](char const* key, char const* defaults, std::array<float, 11>& curve)
++    {
++        Tokens values = StrSplit(sConfig.GetStringDefault(key, defaults), ",");
++        for (uint32 count = 1; count <= 10; ++count)
++        {
++            float value = count <= values.size() ? std::atof(values[count - 1].c_str()) : curve[count - 1];
++            curve[count] = std::max(0.01f, std::min(value, 1.0f));
++        }
++        curve[0] = curve[1];
++    };
++
++    loadRaidScalingCurve("RaidScaling.HealthByPlayerCount", "0.35,0.40,0.45,0.52,0.60,0.68,0.76,0.84,0.92,1.00", m_dynamicRaidHealthScales);
++    loadRaidScalingCurve("RaidScaling.DamageByPlayerCount", "0.55,0.60,0.65,0.70,0.75,0.80,0.85,0.90,0.95,1.00", m_dynamicRaidDamageScales);
++
+     ///- Read all rates from the config file
+     setConfigPos(CONFIG_FLOAT_RATE_HEALTH,                               "Rate.Health",                               1.0f);
+     setConfigPos(CONFIG_FLOAT_RATE_POWER_MANA,                           "Rate.Mana",                                 1.0f);
+diff --git a/src/game/World/World.h b/src/game/World/World.h
+index f0ca452..d106204 100644
+--- a/src/game/World/World.h
++++ b/src/game/World/World.h
+@@ -392,6 +392,7 @@ enum eConfigBoolValues
+     CONFIG_BOOL_PRELOAD_MMAP_TILES,
+     CONFIG_BOOL_LFG_ENABLED,
+     CONFIG_BOOL_REGEN_ZONE_AREA_ON_STARTUP,
++    CONFIG_BOOL_DYNAMIC_RAID_SCALING,
+     CONFIG_BOOL_VALUE_COUNT
+ };
+ 
+@@ -563,6 +564,10 @@ class World
+         /// Get configuration about force-loaded maps
+         bool isForceLoadMap(uint32 id) const { return m_configForceLoadMapIds.find(id) != m_configForceLoadMapIds.end(); }
+ 
++        bool IsRaidScalingMap(uint32 id) const { return getConfig(CONFIG_BOOL_DYNAMIC_RAID_SCALING) && m_dynamicRaidScalingMapIds.find(id) != m_dynamicRaidScalingMapIds.end(); }
++        float GetRaidHealthScale(uint32 playerCount) const { return m_dynamicRaidHealthScales[std::min<uint32>(playerCount, 10)]; }
++        float GetRaidDamageScale(uint32 playerCount) const { return m_dynamicRaidDamageScales[std::min<uint32>(playerCount, 10)]; }
++
+         /// Are we on a "Player versus Player" server?
+         bool IsPvPRealm() const { return (getConfig(CONFIG_UINT32_GAME_TYPE) == REALM_TYPE_PVP || getConfig(CONFIG_UINT32_GAME_TYPE) == REALM_TYPE_RPPVP || getConfig(CONFIG_UINT32_GAME_TYPE) == REALM_TYPE_FFA_PVP); }
+         bool IsFFAPvPRealm() const { return getConfig(CONFIG_UINT32_GAME_TYPE) == REALM_TYPE_FFA_PVP; }
+@@ -744,6 +749,10 @@ class World
+         // List of Maps that should be force-loaded on startup
+         std::set<uint32> m_configForceLoadMapIds;
+ 
++        std::set<uint32> m_dynamicRaidScalingMapIds;
++        std::array<float, 11> m_dynamicRaidHealthScales;
++        std::array<float, 11> m_dynamicRaidDamageScales;
++
+         // Vector of quests that were chosen for given group
+         std::vector<uint32> m_eventGroupChosen;
+ 

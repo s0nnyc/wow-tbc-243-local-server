@@ -11,6 +11,7 @@ It uses the local CMaNGOS databases plus the WOWTBC.GG TBC BiS page-data JSON so
 - Maxes class armor/weapon skills and the profile's preferred professions.
 - Learns class/race spells, highest talent ranks, and recipes for the profile's professions directly in `character_spell`.
 - Mails a large bag plus SWP-phase BiS gear.
+- Includes required class tools, such as all four Shaman elemental totems.
 - Writes gems, socket bonuses, and known enchants into the mailed item instances.
 
 The script intentionally mails gear instead of directly editing equipment slots. Mail is much safer for a running private server and makes failures easy to inspect.

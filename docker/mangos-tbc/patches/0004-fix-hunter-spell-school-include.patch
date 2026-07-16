@@ -1,0 +1,12 @@
+diff --git a/src/game/Spells/Scripts/Scripting/ClassScripts/Hunter.cpp b/src/game/Spells/Scripts/Scripting/ClassScripts/Hunter.cpp
+index 4f7bf48..4640959 100644
+--- a/src/game/Spells/Scripts/Scripting/ClassScripts/Hunter.cpp
++++ b/src/game/Spells/Scripts/Scripting/ClassScripts/Hunter.cpp
+@@ -17,6 +17,7 @@
+ */
+ 
+ #include "Spells/Scripts/SpellScript.h"
++#include "Spells/SpellMgr.h"
+ #include "Spells/SpellAuras.h"
+ 
+ // 1130 - Hunter's Mark

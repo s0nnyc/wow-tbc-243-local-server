@@ -16,6 +16,10 @@ CHARACTER_DB_NAME="${CHARACTER_DB_NAME:-tbccharacters}"
 LOGS_DB_NAME="${LOGS_DB_NAME:-tbclogs}"
 REALM_PORT="${REALM_PORT:-8085}"
 ENABLE_MMAPS="${ENABLE_MMAPS:-0}"
+RAID_SCALING_ENABLE="${RAID_SCALING_ENABLE:-1}"
+RAID_SCALING_MAP_IDS="${RAID_SCALING_MAP_IDS:-532}"
+RAID_SCALING_HEALTH_CURVE="${RAID_SCALING_HEALTH_CURVE:-0.35,0.40,0.45,0.52,0.60,0.68,0.76,0.84,0.92,1.00}"
+RAID_SCALING_DAMAGE_CURVE="${RAID_SCALING_DAMAGE_CURVE:-0.55,0.60,0.65,0.70,0.75,0.80,0.85,0.90,0.95,1.00}"
 
 core_dir="$root_dir/sources/mangos-tbc"
 realmd_template="$core_dir/src/realmd/realmd.conf.dist.in"
@@ -68,6 +72,12 @@ replace_setting config/mangosd.conf "Ra.MinLevel" "3"
 replace_setting config/mangosd.conf "Ra.Secure" "1"
 replace_setting config/mangosd.conf "Ra.Restricted" "0"
 replace_setting config/mangosd.conf "mmap.enabled" "$ENABLE_MMAPS"
+
+printf '\n# Dynamic raid scaling; map 532 is Karazhan.\n' >> config/mangosd.conf
+printf 'RaidScaling.Enable = %s\n' "$RAID_SCALING_ENABLE" >> config/mangosd.conf
+printf 'RaidScaling.MapIds = "%s"\n' "$RAID_SCALING_MAP_IDS" >> config/mangosd.conf
+printf 'RaidScaling.HealthByPlayerCount = "%s"\n' "$RAID_SCALING_HEALTH_CURVE" >> config/mangosd.conf
+printf 'RaidScaling.DamageByPlayerCount = "%s"\n' "$RAID_SCALING_DAMAGE_CURVE" >> config/mangosd.conf
 
 replace_setting config/playerbot.conf "PlayerbotAI.DisableBots" "0"
 replace_setting config/playerbot.conf "PlayerbotAI.MaxNumBots" "${PLAYERBOT_MAX_NUM_BOTS:-24}"
