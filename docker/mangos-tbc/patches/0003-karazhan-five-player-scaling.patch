@@ -8,11 +8,11 @@ index aa14f53..1a8fdbc 100644
      m_countSpawns(false),
 -    m_creatureGroup(nullptr), m_imposedCooldown(false), m_healthMultiplier(1.f), m_damageMultiplier(1.f), m_baseAP(0), m_baseRAP(0),
 +    m_creatureGroup(nullptr), m_imposedCooldown(false), m_healthMultiplier(1.f), m_damageMultiplier(1.f),
-+    m_dynamicRaidHealthScale(1.f), m_dynamicRaidDamageScale(1.f), m_baseAP(0), m_baseRAP(0),
++    m_dynamicRaidBaseMaxHealth(0), m_dynamicRaidHealthScale(1.f), m_dynamicRaidDamageScale(1.f), m_baseAP(0), m_baseRAP(0),
      m_creatureInfo(nullptr), m_mountInfo(nullptr),
      m_combatOnlyStealth(false)
  {
-@@ -160,6 +161,37 @@ Creature::~Creature()
+@@ -160,6 +161,39 @@ Creature::~Creature()
      CleanupsBeforeDelete();
  }
  
@@ -35,8 +35,10 @@ index aa14f53..1a8fdbc 100644
 +
 +    float healthScale = sWorld.GetRaidHealthScale(playerCount);
 +    float healthPercent = GetHealthPercent();
-+    uint32 unscaledMaxHealth = uint32(float(GetMaxHealth()) / m_dynamicRaidHealthScale + 0.5f);
-+    uint32 scaledMaxHealth = std::max<uint32>(1, uint32(float(unscaledMaxHealth) * healthScale + 0.5f));
++    uint32 expectedMaxHealth = uint32(float(m_dynamicRaidBaseMaxHealth) * m_dynamicRaidHealthScale + 0.5f);
++    if (!m_dynamicRaidBaseMaxHealth || (GetMaxHealth() > expectedMaxHealth ? GetMaxHealth() - expectedMaxHealth : expectedMaxHealth - GetMaxHealth()) > 1)
++        m_dynamicRaidBaseMaxHealth = GetMaxHealth();
++    uint32 scaledMaxHealth = std::max<uint32>(1, uint32(float(m_dynamicRaidBaseMaxHealth) * healthScale + 0.5f));
 +
 +    SetMaxHealth(scaledMaxHealth);
 +    SetHealth(std::max<uint32>(1, uint32(float(scaledMaxHealth) * healthPercent / 100.0f + 0.5f)));
@@ -64,10 +66,11 @@ index 82eb7c8..5c886bb 100644
          bool HasQuest(uint32 quest_id) const override;
          bool HasInvolvedQuest(uint32 quest_id)  const override;
  
-@@ -1045,6 +1048,8 @@ class Creature : public Unit
+@@ -1045,6 +1048,9 @@ class Creature : public Unit
  
          float m_healthMultiplier;
          float m_damageMultiplier;
++        uint32 m_dynamicRaidBaseMaxHealth;
 +        float m_dynamicRaidHealthScale;
 +        float m_dynamicRaidDamageScale;
          float m_baseAP;

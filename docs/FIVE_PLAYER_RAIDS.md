@@ -32,6 +32,58 @@ That enables Karazhan and Gruul's Lair. The same ten-player curve is used for
 every enabled map, so 25-player raids need a separately tested curve or a
 future per-map profile before they should be enabled.
 
+### Burning Crusade raid map IDs
+
+| Raid | Map ID | Original size |
+| --- | ---: | ---: |
+| Karazhan | `532` | 10 |
+| Magtheridon's Lair | `544` | 25 |
+| Serpentshrine Cavern | `548` | 25 |
+| Tempest Keep: The Eye | `550` | 25 |
+| Gruul's Lair | `565` | 25 |
+| Battle for Mount Hyjal | `534` | 25 |
+| Black Temple | `564` | 25 |
+| Zul'Aman | `568` | 10 |
+| Sunwell Plateau | `580` | 25 |
+
+To enable every Burning Crusade raid:
+
+```text
+RAID_SCALING_MAP_IDS=532,544,548,550,565,534,564,568,580
+```
+
+Map order does not affect scaling. Keep only the IDs you want active. Test
+25-player raids individually because their health, damage and mechanics were
+designed for a substantially larger group than Karazhan or Zul'Aman.
+
+### Vanilla raid map IDs
+
+| Raid | Map ID | Original size |
+| --- | ---: | ---: |
+| Onyxia's Lair | `249` | 40 |
+| Zul'Gurub | `309` | 20 |
+| Molten Core | `409` | 40 |
+| Blackwing Lair | `469` | 40 |
+| Ruins of Ahn'Qiraj | `509` | 20 |
+| Temple of Ahn'Qiraj | `531` | 40 |
+| Naxxramas | `533` | 40 |
+
+To enable every instanced vanilla raid:
+
+```text
+RAID_SCALING_MAP_IDS=249,309,409,469,509,531,533
+```
+
+To enable every vanilla and Burning Crusade raid listed in this document:
+
+```text
+RAID_SCALING_MAP_IDS=249,309,409,469,509,531,533,532,544,548,550,565,534,564,568,580
+```
+
+Open-world raid bosses cannot be selected with this map list because they
+share normal continent maps. Upper Blackrock Spire (`map 229`) is classified
+as a dungeon rather than a raid, so the current raid-only scaler ignores it.
+
 ## Applying configuration
 
 After changing `.env`:
