@@ -13,8 +13,8 @@ material retain their applicable upstream licenses; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The MIT license does not relicense
 the emulator, world database, game client or game assets.
 
-**Deployment status:** an earlier version was deployed on AWS according to the
-project owner. That environment has been decommissioned; only the source code
+**Deployment status:** an earlier version was deployed on AWS. 
+That environment has been decommissioned; only the source code
 is currently retained on GitHub. There is no live demo server. Current checks
 use small synthetic fixtures, without rebuilding the emulator or downloading
 game data; see [validation scope](docs/VALIDATION.md).
