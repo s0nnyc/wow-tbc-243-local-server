@@ -3,6 +3,7 @@
 .env.example
 .gitattributes
 .gitignore
+LICENSE
 LICENSES/CMaNGOS-AUTHORS.md
 LICENSES/CMaNGOS-COPYRIGHT.md
 LICENSES/CMaNGOS-LICENSE.txt
