@@ -7,6 +7,15 @@ small-group encounters, while keeping infrastructure, generated configuration
 and mutable state separate. The project integrates an existing emulator and
 adds focused tooling around it.
 
+## Deployment history and current status
+
+According to the project owner, an earlier version was deployed on AWS. The
+AWS server was subsequently decommissioned and only the source code is now
+retained on GitHub. This is owner-reported history, not independent evidence
+that the current revision has passed a fresh build or live gameplay test.
+There is no retained live server, database or client-data bundle in this
+portfolio. Current regression checks run on small invented fixtures locally.
+
 ## Repository contribution map
 
 | Contribution | Review these files | Boundary |
@@ -42,8 +51,14 @@ encounter mechanics or change loot. See [scaling details](FIVE_PLAYER_RAIDS.md).
   data mounts are read only; database state and logs persist outside images.
 - Game ports bind to loopback or the VPN interface. Cloud administration uses
   SSM and the security group has no public inbound rules.
-- Character resolution has a read-only dry run. Actual applies can be partial;
-  direct equipment writes delete replaced items and are not transactional.
+- Character resolution fails before writes if items, gems or enchants cannot
+  be resolved. Direct equipment and character state are submitted together in
+  one InnoDB transaction after inventory preflight, with the world process
+  stopped. Regression fixtures cover failure and rollback behavior; no fresh
+  MariaDB/server integration test is claimed.
+- Mail delivery uses an external RA command after the state transaction. It
+  cannot share that transaction; partial mail failure is detected/reported and
+  must be inspected before retrying. There is no automatic retry.
 - Routine start/stop is separate from restoring local state to AWS. Restore
   requires an explicit destructive-operation argument and a separate runbook.
 - Upstream defaults follow `master`, rather than locked revisions. Compatibility

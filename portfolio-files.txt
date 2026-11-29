@@ -55,4 +55,5 @@ scripts/package-portfolio.py
 scripts/ra-command.sh
 scripts/render-config.sh
 scripts/render-portfolio-demo.py
+tests/test_endgame_template.py
 tests/test_portfolio_package.py

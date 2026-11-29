@@ -39,7 +39,7 @@ def base(index, title, subtitle):
     write(draw, 72, 40, "CMaNGOS TBC  /  ENGINEERING PORTFOLIO", 22, ACCENT)
     write(draw, 72, 96, title, 52)
     write(draw, 72, 177, subtitle, 27, MUTED)
-    write(draw, 72, 834, "SOURCE WALKTHROUGH  |  No live server or gameplay is shown", 21, MUTED)
+    write(draw, 72, 834, "SOURCE WALKTHROUGH  |  Earlier AWS server decommissioned; no live gameplay", 21, MUTED)
     write(draw, 1420, 834, f"{index:02d} / 06", 21, ACCENT)
     draw.rectangle((72, 882, 72 + 1456 * index // 6, 886), fill=ACCENT)
     return frame, draw
@@ -103,7 +103,7 @@ def frames():
     frame, draw = base(6, "A curated package for source review.", "An explicit allowlist prevents new local files from being included by default.")
     card(draw, (72, 270, 780, 490), "Included", ["Original tools and CMaNGOS patches", "Infrastructure, docs and upstream notices"])
     card(draw, (820, 270, 1528, 490), "Excluded", [".env, database state, game client and assets", "Personal notes, Git history and binaries"])
-    card(draw, (72, 530, 780, 750), "Verification", ["Exporter boundary tests and file checksums", "Shell syntax and migration guard checks"])
+    card(draw, (72, 530, 780, 750), "Verification", ["Small regression fixtures and export checks", "No fresh C++ build or live server test"])
     card(draw, (820, 530, 1528, 750), "Continue in the source", ["README.md  >  docs/PORTFOLIO.md", "Architecture, CLI reference, scaling example"])
     result.append(frame)
     return result
@@ -129,7 +129,7 @@ def main():
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
                     "-f", "concat", "-safe", "0", "-i", str(concat),
                     "-vf", "fps=24,tpad=stop_mode=clone:stop_duration=1", "-frames:v", "1728",
-                    "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+                    "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-crf", "23",
                     "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(args.output)], check=True)
     print(f"Created {args.output} (72 seconds, silent source walkthrough)")
 

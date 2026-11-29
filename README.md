@@ -5,6 +5,12 @@ The Burning Crusade 2.4.3 emulator. The work here covers container deployment,
 private AWS infrastructure, character preparation tooling, and configurable
 raid scaling in C++. The emulator itself is provided by CMaNGOS.
 
+**Deployment status:** an earlier version was deployed on AWS according to the
+project owner. That environment has been decommissioned; only the source code
+is currently retained on GitHub. There is no live demo server. Current checks
+use small synthetic fixtures, without rebuilding the emulator or downloading
+game data; see [validation scope](docs/VALIDATION.md).
+
 ## Start the review here
 
 - [Project case study and contribution map](docs/PORTFOLIO.md)

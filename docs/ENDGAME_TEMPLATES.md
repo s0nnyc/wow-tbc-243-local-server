@@ -44,15 +44,32 @@ python3 scripts/endgame-template.py apply Demohero restoration-shaman
 # Update state and resolve gear, without mailing or equipping it.
 python3 scripts/endgame-template.py apply Demohero restoration-shaman --skip-mail
 
-# Directly replace resolved equipment and configured bag slots while offline.
+# Direct mode: leave the database running and stop the world process first.
+./scripts/compose.sh --profile server stop mangosd
 python3 scripts/endgame-template.py apply Demohero restoration-shaman --equip-direct
+# Start the world again only after inspecting the result.
+./scripts/compose.sh --profile server up -d mangosd
 ```
 
-Direct equipment mode deletes existing item instances in the replaced slots,
-writes inventory rows and updates `equipmentCache`. Use a backed-up disposable
-character. It is not an atomic transaction and is not safe with concurrent
-character/item writers. Mail mode also changes character state directly; it
-does not make online database edits safe.
+Direct equipment mode validates inventory space, item templates and equipped
+bags before deleting anything. A nonempty bag cannot be replaced. Unchanged
+equipment cache entries are preserved. Character state, replacement items and
+inventory/cache updates are submitted on one connection between
+`START TRANSACTION` and `COMMIT`; the writer first requires existing InnoDB
+tables and locks/checks that the character remains offline. An SQL error aborts
+the batch and the uncommitted changes roll back on connection close.
+
+The local `mangosd` service must be stopped for direct writes. Other template
+clients and inventory writers must also remain stopped: preflight reads and
+GUID allocation are not a general concurrent-writer protocol. Use an independent
+backup before applying to state you want to retain. Transaction behavior is
+covered with an adapted SQLite fixture; fresh MariaDB integration is untested.
+
+State-only mode commits its state statements in one transaction. Mail mode
+commits character state first, then calls RA and checks delivered item counts
+before enchanting. RA delivery cannot share the database transaction. A failure
+reports that state has already committed and that mail may be partial; inspect
+it before retrying. The tool does not automatically retry or undo delivered mail.
 
 ## All command-line options
 
@@ -62,17 +79,19 @@ does not make online database edits safe.
 | `apply CHARACTER PROFILE` | Select target character and profile |
 | `--phase KEY` | Override source phase (default `swp`); key must exist in source data |
 | `--dry-run` | Resolve and print without database writes or mail |
-| `--skip-mail` | Apply character state, resolve gear, skip item delivery |
-| `--equip-direct` | Write gear to inventory instead of mail; takes precedence over `--skip-mail` |
-| `--allow-online` | Bypass the online-character guard, including for writes; use only with `--dry-run` in the documented workflow |
-| `--allow-class-mismatch` | Bypass the class guard for resolver experiments |
+| `--skip-mail` | Apply state in one transaction, resolve gear, skip item delivery |
+| `--equip-direct` | Commit state and direct equipment together; requires stopped mangosd; mutually exclusive with `--skip-mail` |
+| `--allow-online` | Inspect an online character only with `--dry-run`; never permits writes |
+| `--allow-class-mismatch` | Inspect mismatched classes only with `--dry-run`; never permits writes |
 
 ## Current limitations
 
-Unresolved items and gems are reported, but do not stop an actual apply; a
-partial result is possible. Enchants resolve only where mappings are known,
-and unresolved-enchant reporting varies by delivery mode. Inspect dry-run
-output before applying. Repeated mail applies can create duplicate deliveries.
+An empty phase or unresolved item, gem/enchantment mapping or enchant stops
+the command before state changes or mail, including in dry-run mode. Direct
+dry runs also check bag contents and backpack capacity. Known enchant mappings
+still depend on source accuracy. Repeated successful mail applies can create
+duplicate deliveries; unique per-run mail subjects prevent one run's enchant
+lookup from selecting another run's messages, not repeated delivery itself.
 
 All-talent learning intentionally permits combinations unavailable in normal
 gameplay. This is a testing tool, not normal character progression. Database
