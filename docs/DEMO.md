@@ -1,13 +1,15 @@
 # Portfolio video and optional live demo
 
-## Included deliverable
+## Watch the source walkthrough
 
-`dist/wow-tbc-source-walkthrough.mp4` is a separate 72-second silent video built
+[Watch or download the 72-second walkthrough (MP4, approximately 876 KiB)](https://github.com/s0nnyc/wow-tbc-243-local-server/raw/refs/heads/main/docs/media/wow-tbc-source-walkthrough.mp4).
+
+The video is stored in `docs/media/wow-tbc-source-walkthrough.mp4` and is built
 from source excerpts and explanatory cards. It covers contribution boundaries,
 service separation, character checks, the scaling formula, migration safeguards
 and source packaging. It contains no gameplay, live service output or game
-assets. Share it alongside the source ZIP; generated media is excluded from
-the source archive and Git.
+assets. Share the video link alongside the source ZIP; the source-only archive
+does not include the video.
 
 The generator is `scripts/render-portfolio-demo.py`. Optional video authoring
 dependencies are `Pillow` and `imageio-ffmpeg`; these are not needed to package
@@ -16,6 +18,10 @@ or review the source. With those installed, run:
 ```bash
 python3 scripts/render-portfolio-demo.py
 ```
+
+The generator writes `dist/wow-tbc-source-walkthrough.mp4`. To refresh the
+published video, copy that output to `docs/media/wow-tbc-source-walkthrough.mp4`
+after inspecting it.
 
 The generator uses Segoe UI/Consolas on Windows or DejaVu fonts on Linux and
 does not contact a server. Intermediate frames go under ignored `build/`.

@@ -26,7 +26,8 @@ game data; see [validation scope](docs/VALIDATION.md).
 - [Raid scaling with a worked example](docs/FIVE_PLAYER_RAIDS.md)
 - [Character template CLI and its limitations](docs/ENDGAME_TEMPLATES.md)
 - [Upstream attribution and license notices](THIRD_PARTY_NOTICES.md)
-- [72-second source video and live demo recording plan](docs/DEMO.md)
+- [Watch the 72-second source walkthrough (MP4)](https://github.com/s0nnyc/wow-tbc-243-local-server/blob/main/docs/media/wow-tbc-source-walkthrough.mp4)
+- [Video details and optional live recording plan](docs/DEMO.md)
 
 The review package contains source code, patches, infrastructure templates and
 documentation. It contains no game client, extracted game data, SQL dumps,
@@ -54,9 +55,9 @@ python3 scripts/package-portfolio.py
 ```
 
 This creates `dist/wow-tbc-portfolio.zip` using the explicit allowlist in
-`portfolio-files.txt`. Personal planning notes and community messages remain in
-the private repository and are excluded. Use this archive for a company review;
-do not send an archive of the entire private checkout or its Git history.
+`portfolio-files.txt`. The archive contains only the selected source files and
+documentation, without Git history, runtime state or generated binaries.
+Use this archive for a company review and share the video link alongside it.
 
 ## Local runtime: existing, initialized installation
 

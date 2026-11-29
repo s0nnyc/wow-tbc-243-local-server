@@ -70,7 +70,7 @@ encounter mechanics or change loot. See [scaling details](FIVE_PLAYER_RAIDS.md).
 
 The source package supports code review without game data. The architecture,
 worked scaling example and CLI reference document behavior visible in the
-implementation. A separate 72-second silent source walkthrough is generated
+implementation. A [72-second silent source walkthrough](https://github.com/s0nnyc/wow-tbc-243-local-server/blob/main/docs/media/wow-tbc-source-walkthrough.mp4) is generated
 from repository snippets and explanatory cards; it shows no live server or
 gameplay. The [demo notes](DEMO.md) also describe an optional live recording to
 make on an independently provisioned sandbox. Current checks are recorded in
