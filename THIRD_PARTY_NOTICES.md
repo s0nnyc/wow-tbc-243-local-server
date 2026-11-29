@@ -52,7 +52,11 @@ to grant rights to those materials.
 
 Keep this file and all `LICENSES/` files with the patches when sharing the
 curated archive. This preparation does not assign a new blanket license to
-independent original scripts/documentation. The upstream notices continue to
-apply to their respective material. A public source publication should retain
-these notices and explicitly specify the license for original additions;
-the private repository has not been made public by this preparation.
+third-party material. Original standalone scripts, infrastructure templates and
+documentation are licensed under the [MIT License](LICENSE).
+
+The files under `docker/mangos-tbc/patches/` are modifications of CMaNGOS and
+remain subject to its applicable upstream terms, including their upstream
+context and modifications. The root MIT license does not replace those terms,
+the TBC-DB license, or rights in game assets. Keep the upstream notices and
+`LICENSES/` files with their respective material when publishing or exporting.

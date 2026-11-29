@@ -5,6 +5,14 @@ The Burning Crusade 2.4.3 emulator. The work here covers container deployment,
 private AWS infrastructure, character preparation tooling, and configurable
 raid scaling in C++. The emulator itself is provided by CMaNGOS.
 
+## License
+
+Original standalone scripts, infrastructure templates and documentation are
+licensed under the [MIT License](LICENSE). CMaNGOS patches and other third-party
+material retain their applicable upstream licenses; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The MIT license does not relicense
+the emulator, world database, game client or game assets.
+
 **Deployment status:** an earlier version was deployed on AWS according to the
 project owner. That environment has been decommissioned; only the source code
 is currently retained on GitHub. There is no live demo server. Current checks
