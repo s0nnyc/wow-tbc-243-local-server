@@ -11,7 +11,7 @@ EXTRACTOR_BUILD_JOBS=1 ./scripts/compose.sh --profile tools build extractors
 Run extraction:
 
 ```bash
-./scripts/extract-client-data.sh /home/altaira/Downloads/TBC-2.4.3.8606-enGB-Repack
+./scripts/extract-client-data.sh /path/to/independently-supplied-2.4.3-client
 ```
 
 The client is mounted read-only. Extraction writes temporary files inside the

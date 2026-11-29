@@ -12,6 +12,7 @@ Generated files:
 ```text
 config/realmd.conf
 config/mangosd.conf
+config/playerbot.conf
 ```
 
 These files are ignored by git because they include the local database password from `.env`.

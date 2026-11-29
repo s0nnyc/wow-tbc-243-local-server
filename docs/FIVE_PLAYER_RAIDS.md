@@ -18,6 +18,23 @@ Each curve contains the multiplier for 1 through 10 human players. Groups of
 10 or more use the tenth value. For example, five players produce 60% enemy
 health and 75% enemy damage.
 
+### Worked example (synthetic values)
+
+For a Karazhan creature with 100,000 base maximum HP and an otherwise 4,000
+damage hit against a player-controlled target:
+
+| Humans in map | Health multiplier | Scaled max HP | Damage multiplier | Scaled hit |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.35 | 35,000 | 0.55 | 2,200 |
+| 5 | 0.60 | 60,000 | 0.75 | 3,000 |
+| 10 or more | 1.00 | 100,000 | 1.00 | 4,000 |
+
+Five humans plus three playerbots still use the five-human row. The health
+change preserves the creature's current health percentage. The C++ patch
+rounds to the nearest integer and keeps positive scaled health/damage at least
+one. These are formula examples, not measured encounter results. Instant-kill
+effects bypass the damage multiplier.
+
 ## Enabling other raids
 
 Add comma-separated raid map IDs to `RAID_SCALING_MAP_IDS`. This affects only

@@ -14,3 +14,12 @@ mysql/data/
 logs/
 build/
 .DS_Store
+__pycache__/
+*.py[cod]
+.env.*
+!.env.example
+dist/
+*.sql
+*.sql.gz
+*.tar
+*.tar.gz

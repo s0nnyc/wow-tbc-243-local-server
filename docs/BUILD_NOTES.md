@@ -1,22 +1,27 @@
-# Build Notes
+# Build notes
 
-CMaNGOS is a large C++ build. Running the compile with unrestricted parallelism can exhaust memory on a workstation.
+The defaults in `.env.example`, `compose.yaml` and the Dockerfile agree:
 
-This repo defaults to:
+| Setting | Default | Purpose |
+| --- | ---: | --- |
+| `BUILD_JOBS` | `6` | Main CMaNGOS C++ build |
+| `EXTRACTOR_BUILD_JOBS` | `2` | Separate extractor-only image |
+| `PCH` | `0` | Precompiled headers disabled |
 
-```text
-BUILD_JOBS=2
-PCH=0
+These are configuration defaults, not measured minimum hardware requirements.
+CMaNGOS is a large C++ build. On a machine with limited RAM, edit `.env` to
+`BUILD_JOBS=2` or `1` before building. Keep `PCH=0` for the baseline build.
+
+```bash
+./scripts/compose.sh build cmangos
 ```
 
-Use these values for the first successful build. Increase `BUILD_JOBS` only after the baseline build is proven stable.
+The image is built from `CMANGOS_REPO` / `CMANGOS_REF` and applies all four
+repository patches before CMake. `CMANGOS_REF=master` is a moving branch, so a
+future upstream change can break patch application. Record the resolved core
+and database revisions when validating a deployment; this project does not
+currently provide a locked, reproducible upstream build.
 
-For very constrained machines:
-
-```text
-BUILD_JOBS=1
-PCH=0
-```
-
-The build can still take several minutes. Prefer a slow successful build over a fast compile that forces the system into swap or kills the session.
-
+Extractor-only builds use `./scripts/compose.sh --profile tools build extractors`.
+Raid curve/config changes require rendering and a server restart, not a C++
+rebuild. Changes to a patch require rebuilding the server image.

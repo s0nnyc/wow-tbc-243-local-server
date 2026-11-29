@@ -6,4 +6,11 @@ logs
 data
 transcripts_out
 video_files
+__pycache__
+*.py[cod]
+dist
+*.sql
+*.sql.gz
+*.tar
+*.tar.gz
 

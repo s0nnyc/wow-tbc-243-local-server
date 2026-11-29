@@ -1,86 +1,76 @@
-# WoW TBC 2.4.3 Local Server
+# CMaNGOS TBC: deployment automation and sandbox extensions
 
-Local deployment repo for a private, Tailscale-only World of Warcraft: The Burning Crusade 2.4.3 server using CMaNGOS TBC, MariaDB, and Docker Compose.
+An engineering portfolio project built around an existing World of Warcraft:
+The Burning Crusade 2.4.3 emulator. The work here covers container deployment,
+private AWS infrastructure, character preparation tooling, and configurable
+raid scaling in C++. The emulator itself is provided by CMaNGOS.
 
-This repo is intended to hold infrastructure, configuration, and operational scripts only. It does not include game client files, extracted map data, leaked server code, or copyrighted assets.
+## Start the review here
 
-## First Target
+- [Project case study and contribution map](docs/PORTFOLIO.md)
+- [Deployment architecture](docs/ARCHITECTURE.md)
+- [Raid scaling with a worked example](docs/FIVE_PLAYER_RAIDS.md)
+- [Character template CLI and its limitations](docs/ENDGAME_TEMPLATES.md)
+- [Upstream attribution and license notices](THIRD_PARTY_NOTICES.md)
+- [72-second source video and live demo recording plan](docs/DEMO.md)
 
-Build the local foundation slowly:
+The review package contains source code, patches, infrastructure templates and
+documentation. It contains no game client, extracted game data, SQL dumps,
+accounts, live configuration, container images or Git history. Review does not
+require deploying a server.
 
-1. Prepare a local git repo.
-2. Add Docker Compose services for MariaDB, `realmd`, and `mangosd`.
-3. Keep ports bound to localhost by default, or a Tailscale IP when explicitly configured.
-4. Require user-provided extracted `dbc/`, `maps/`, and `vmaps` data under `data/`; `mmaps/` are optional for the first boot.
-5. Add validation scripts before trying to run the full stack.
+## What this repository adds
 
-## Layout
+| Area | Implementation in this repository | Supplied upstream |
+| --- | --- | --- |
+| Runtime | Dockerfile, Compose services, config rendering, validation | CMaNGOS realmd, mangosd, extractors and PlayerBot |
+| Raid scaling | C++ patch 0003, map selection, health/damage curves | Combat, encounters, spells and loot |
+| Character templates | Python CLI, DBC reader, item resolution, mail/direct equipment paths | CMaNGOS schemas and commands; external BiS selections from WOWTBC.GG |
+| Cloud operations | CloudFormation, EC2/SSM helpers, separate restore workflow | AWS, Tailscale, Docker and MariaDB |
+| Compatibility | Patches 0001, 0002, 0004 | Existing CMaNGOS source and APIs |
 
-```text
-.
-├── compose.yaml
-├── docker/mangos-tbc/        # CMaNGOS build image
-├── scripts/                  # local helper scripts
-├── data/                     # user-provided extracted client data
-├── mysql/                    # MariaDB persistent data and init files
-└── docs/                     # implementation notes
-```
+See the case study for file-level ownership and current verification limits.
 
-## Quick Start
+## Package for a reviewer
+
+From a checkout with Python 3.9 or later:
 
 ```bash
-cp .env.example .env
+python3 scripts/package-portfolio.py
+```
+
+This creates `dist/wow-tbc-portfolio.zip` using the explicit allowlist in
+`portfolio-files.txt`. Personal planning notes and community messages remain in
+the private repository and are excluded. Use this archive for a company review;
+do not send an archive of the entire private checkout or its Git history.
+
+## Local runtime: existing, initialized installation
+
+The scripts target Linux with Bash, Docker Compose and Python 3. Once databases,
+configuration and independently supplied client data are initialized:
+
+```bash
 ./scripts/doctor.sh
-```
-
-Host dependency notes are in [docs/HOST_SETUP.md](docs/HOST_SETUP.md).
-Database import notes are in [docs/DB_IMPORT.md](docs/DB_IMPORT.md).
-Runtime config notes are in [docs/CONFIG.md](docs/CONFIG.md).
-Client data extraction notes are in [docs/CLIENT_DATA.md](docs/CLIENT_DATA.md).
-AWS CLI deployment notes are in [docs/AWS_CLI_DEPLOY.md](docs/AWS_CLI_DEPLOY.md).
-End-game character template notes are in [docs/ENDGAME_TEMPLATES.md](docs/ENDGAME_TEMPLATES.md).
-Automatic raid scaling notes are in [docs/FIVE_PLAYER_RAIDS.md](docs/FIVE_PLAYER_RAIDS.md).
-
-Put extracted data in:
-
-```text
-data/dbc/
-data/maps/
-data/vmaps/
-data/mmaps/   # optional unless ENABLE_MMAPS=1
-```
-
-Build the server image:
-
-```bash
-./scripts/compose.sh build cmangos
-```
-
-The default build is capped at `BUILD_JOBS=6` and `PCH=0` in `.env.example` for this workstation.
-
-Start MariaDB only:
-
-```bash
-./scripts/compose.sh up -d db
-```
-
-After importing the databases, rendering config, and extracting client data, start the server:
-
-```bash
 ./scripts/compose.sh --profile server up -d
+./scripts/compose.sh --profile server ps
 ```
 
-## Network Model
+Stop the stack with `./scripts/compose.sh --profile server down`. These commands
+do not import, restore or reset the databases.
 
-By default, auth and world ports bind to `127.0.0.1`.
+For first-time initialization, follow [the setup runbook](docs/OPERATIONS.md).
+The main build defaults to `BUILD_JOBS=6`, extractor builds to
+`EXTRACTOR_BUILD_JOBS=2`, and `PCH=0`; see [build notes](docs/BUILD_NOTES.md).
 
-For Tailscale-only access, set `TAILSCALE_IP` in `.env` to this host's Tailscale IPv4 address. The compose file then binds:
+## AWS runtime and database replacement are separate
 
-- `TAILSCALE_IP:3724` for auth
-- `TAILSCALE_IP:8085` for world
+Use [the AWS runbook](docs/AWS_CLI_DEPLOY.md) for normal EC2 start/stop/status.
+`scripts/aws/restore-local-to-aws.sh` is a replacement migration: it stops local
+game services, copies local state and deletes the remote database directory
+before restoring a dump. It is not a start or deploy shortcut. It requires an
+explicit `--replace-remote-state` argument; see [the migration runbook](docs/MIGRATION.md).
 
-Do not expose these ports publicly.
-
-## Source Context
-
-The planning notes from the previous discussion are preserved in [wow_tbc_server_setup.md](wow_tbc_server_setup.md).
+Auth (`3724`) and world (`8085`) bind to loopback by default, or to the configured
+Tailscale address. MariaDB has no published host port; remote administration
+(`3443`) is published on loopback only. [Architecture details](docs/ARCHITECTURE.md)
+describe the data paths and access model.
