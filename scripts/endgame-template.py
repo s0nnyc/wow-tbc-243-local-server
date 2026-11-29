@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 import argparse
+from collections import Counter
 import json
 import os
 import shlex
 import struct
 import subprocess
 import sys
-import time
 import urllib.request
+import uuid
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE_PATH = ROOT / "config" / "endgame-profiles.json"
 DBC_DIR = ROOT / "data" / "dbc"
+STATE_TABLES = {"characters", "character_skills", "character_spell"}
+EQUIPMENT_TABLES = {"characters", "character_inventory", "item_instance"}
 
 SLOT_ORDER = {
     "head": 1,
@@ -239,12 +242,14 @@ def load_env():
 def mysql(sql, skip_column_names=True):
     env = load_env()
     password = env.get("MYSQL_ROOT_PASSWORD", "")
-    flags = "--batch --raw"
+    # Do not inherit --force or reconnect options: an SQL error must abort the
+    # batch and close the connection so an uncommitted InnoDB transaction rolls back.
+    flags = "--no-defaults --batch --raw --skip-reconnect"
     if skip_column_names:
         flags += " --skip-column-names"
     inner = (
         "./scripts/compose.sh --profile server exec -T "
-        f"-e MYSQL_PWD={shlex.quote(password)} db mariadb -uroot {flags}"
+        f"-e MYSQL_PWD={shlex.quote(password)} db mariadb {flags} -uroot"
     )
     proc = subprocess.run(
         ["sg", "docker", "-c", inner],
@@ -256,6 +261,68 @@ def mysql(sql, skip_column_names=True):
     if proc.returncode:
         raise RuntimeError(proc.stderr.strip() or proc.stdout.strip())
     return proc.stdout
+
+
+def write_transaction(statements, tables, character_guid=None):
+    """Execute DML on one client connection; reject nontransactional tables."""
+    if not statements:
+        return
+    quoted = ",".join(sql_quote(table) for table in sorted(tables))
+    rows = mysql(
+        "SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES "
+        f"WHERE TABLE_SCHEMA='tbccharacters' AND TABLE_NAME IN ({quoted});"
+    )
+    engines = dict(line.split("\t") for line in rows.splitlines() if line.strip())
+    unsafe = sorted(table for table in tables if engines.get(table, "").lower() != "innodb")
+    if unsafe:
+        raise RuntimeError("Writes require existing InnoDB tables: " + ", ".join(unsafe))
+
+    prefix = []
+    guard = []
+    if character_guid is not None:
+        guid = int(character_guid)
+        # A temporary CHECK guard makes a missing/online character an SQL error,
+        # not a zero-row UPDATE followed by unrelated inventory writes.
+        prefix.append("CREATE TEMPORARY TABLE endgame_offline_guard "
+                      "(ok INT NOT NULL CHECK (ok = 1)) ENGINE=InnoDB;")
+        guard = [
+            f"SELECT guid FROM tbccharacters.characters WHERE guid={guid} FOR UPDATE;",
+            "INSERT INTO endgame_offline_guard (ok) SELECT COUNT(*) "
+            f"FROM tbccharacters.characters WHERE guid={guid} AND online=0;",
+        ]
+    mysql("\n".join([*prefix, "START TRANSACTION;", *guard, *statements, "COMMIT;"]))
+
+
+def require_world_stopped():
+    """Direct inventory writes require the local world process to be stopped."""
+    proc = subprocess.run(
+        [str(ROOT / "scripts/compose.sh"), "--profile", "server", "ps",
+         "--all", "--format", "json", "mangosd"],
+        cwd=ROOT, text=True, capture_output=True,
+    )
+    if proc.returncode:
+        raise RuntimeError("Cannot verify that mangosd is stopped: " + proc.stderr.strip())
+    try:
+        output = proc.stdout.strip()
+        if not output:
+            containers = []
+        else:
+            try:
+                containers = json.loads(output)
+            except json.JSONDecodeError:
+                containers = [json.loads(line) for line in output.splitlines()]
+            if isinstance(containers, dict):
+                containers = [containers]
+        if not isinstance(containers, list) or any(
+                not isinstance(container, dict) or container.get("Service") != "mangosd"
+                or not isinstance(container.get("State"), str) for container in containers):
+            raise ValueError("Unexpected Compose status output")
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("Cannot verify mangosd state from Compose JSON.") from exc
+    if any(container["State"].lower() not in {"created", "exited", "dead"}
+           for container in containers):
+        raise RuntimeError("Stop mangosd before --equip-direct: "
+                           "./scripts/compose.sh --profile server stop mangosd")
 
 
 def sql_quote(value):
@@ -319,6 +386,22 @@ def resolve_item_templates(names):
             },
         )
     return resolved
+
+
+def validate_support_items(item_ids):
+    """Bags and class tools use configured IDs, so validate them separately."""
+    expected = {int(entry) for entry in item_ids}
+    if not expected:
+        return
+    if any(entry <= 0 for entry in expected):
+        raise SystemExit("Invalid bag/class item ID; no changes made.")
+    ids = ",".join(str(entry) for entry in sorted(expected))
+    rows = mysql(f"SELECT entry FROM tbcmangos.item_template WHERE entry IN ({ids});")
+    found = {int(line) for line in rows.splitlines() if line.strip()}
+    missing = expected - found
+    if missing:
+        raise SystemExit("Missing bag/class item templates: "
+                         + ", ".join(str(entry) for entry in sorted(missing)) + "; no changes made.")
 
 
 def gem_enchant_map():
@@ -459,7 +542,7 @@ def skill_rows(class_id, profession_ids):
     return rows
 
 
-def apply_character_state(char, profile, defaults, dry_run):
+def plan_character_state(char, profile, defaults):
     guid = char["guid"]
     level = int(defaults["level"])
     money = int(defaults["money_copper"])
@@ -487,10 +570,7 @@ def apply_character_state(char, profile, defaults, dry_run):
             "ON DUPLICATE KEY UPDATE active=1, disabled=0;"
         )
 
-    if dry_run:
-        return {"skills": len(skills), "spells": len(spells)}
-    mysql("\n".join(statements))
-    return {"skills": len(skills), "spells": len(spells)}
+    return {"skills": len(skills), "spells": len(spells)}, statements
 
 
 def ra(commands):
@@ -512,7 +592,7 @@ def chunked(values, size):
 
 
 def send_items(name, profile_name, item_ids, dry_run):
-    stamp = int(time.time())
+    stamp = uuid.uuid4().hex
     subjects = []
     commands = []
     for index, chunk in enumerate(chunked(item_ids, 12), start=1):
@@ -544,7 +624,7 @@ def build_enchantment_string(item, gems, enchant_id, gem_items, gem_map):
     return " ".join(str(value) for value in values) + " "
 
 
-def socket_and_enchant(subjects, item_plans, dry_run):
+def socket_and_enchant(subjects, item_plans, dry_run, character_guid=None, expected_item_ids=None):
     unresolved = sorted(
         {
             plan["enchant_name"]
@@ -555,18 +635,28 @@ def socket_and_enchant(subjects, item_plans, dry_run):
     if dry_run:
         planned = sum(1 for plan in item_plans if plan["enchantments"].strip("0 "))
         return {"updated": planned, "unresolved_enchants": unresolved}
+    if not subjects:
+        return {"updated": 0, "unresolved_enchants": unresolved}
     quoted = ",".join(sql_quote(subject) for subject in subjects)
+    recipient = f" AND m.receiver={int(character_guid)}" if character_guid is not None else ""
     rows = mysql(
         "SELECT mi.item_guid,ii.itemEntry,it.name FROM tbccharacters.mail m "
         "JOIN tbccharacters.mail_items mi ON mi.mail_id=m.id "
         "JOIN tbccharacters.item_instance ii ON ii.guid=mi.item_guid "
         "JOIN tbcmangos.item_template it ON it.entry=ii.itemEntry "
-        f"WHERE m.subject IN ({quoted});"
+        f"WHERE m.subject IN ({quoted}){recipient};"
     )
     guid_by_entry = {}
     for line in rows.splitlines():
         guid, entry, _ = line.split("\t", 2)
         guid_by_entry.setdefault(int(entry), []).append(int(guid))
+
+    expected = Counter(expected_item_ids if expected_item_ids is not None
+                       else [plan["entry"] for plan in item_plans])
+    received = Counter({entry: len(guids) for entry, guids in guid_by_entry.items()})
+    if received != expected:
+        raise RuntimeError("Delivered mail does not match the expected items. "
+                           "Inspect partial delivery before retrying.")
 
     updates = []
     for plan in item_plans:
@@ -581,52 +671,113 @@ def socket_and_enchant(subjects, item_plans, dry_run):
                 f"SET enchantments={sql_quote(enchantments)} WHERE guid={guid};"
             )
     if updates:
-        mysql("\n".join(updates))
+        write_transaction(updates, {"item_instance"}, character_guid)
     return {"updated": len(updates), "unresolved_enchants": sorted(set(unresolved))}
 
 
-def equip_direct(char, item_plans, bag_items, utility_items, dry_run):
+def equip_direct(char, item_plans, bag_items, utility_items, dry_run, state_statements=()):
+    """Plan all reads/validation first, then commit state and inventory together."""
+    guid = int(char["guid"])
+    if not dry_run:
+        require_world_stopped()
+    if len(bag_items) > 4:
+        raise RuntimeError("At most four equipped bags are supported.")
+    equipment = {}
+    for plan in item_plans:
+        slot = EQUIPMENT_SLOTS.get(plan["slot_key"])
+        if slot is None:
+            raise RuntimeError(f"Unsupported equipment slot: {plan['slot_key']}")
+        if slot in equipment:
+            raise RuntimeError(f"Multiple items resolve to equipment slot {slot}.")
+        equipment[slot] = plan
+
+    rows = mysql(
+        "SELECT ci.bag,ci.slot,ci.item,ii.itemEntry,ii.enchantments "
+        "FROM tbccharacters.character_inventory ci "
+        "LEFT JOIN tbccharacters.item_instance ii ON ii.guid=ci.item "
+        f"WHERE ci.guid={guid} ORDER BY ci.bag,ci.slot;"
+    )
+    inventory = []
+    for line in rows.splitlines():
+        bag, slot, item_guid, entry, enchantments = line.split("\t", 4)
+        if entry == "NULL":
+            raise RuntimeError("Existing inventory has an item without an item_instance.")
+        inventory.append({
+            "bag": int(bag), "slot": int(slot), "guid": int(item_guid),
+            "entry": int(entry), "enchantments": enchantments,
+        })
+
+    slots = set(equipment) | set(range(19, 19 + len(bag_items)))
+    replaced = [item for item in inventory if item["bag"] == 0 and item["slot"] in slots]
+    replaced_ids = {item["guid"] for item in replaced}
+    if any(item["bag"] in replaced_ids for item in inventory):
+        raise RuntimeError("A bag being replaced is not empty. Empty it before applying.")
+
+    remaining = [item for item in inventory if item not in replaced]
+    owned_entries = {item["entry"] for item in remaining}
+    owned_entries.update(int(plan["entry"]) for plan in equipment.values())
+    owned_entries.update(int(entry) for entry in bag_items)
+    occupied = {item["slot"] for item in remaining if item["bag"] == 0}
+    free_slots = [slot for slot in range(23, 39) if slot not in occupied]
+    missing_utility = list(dict.fromkeys(int(entry) for entry in utility_items
+                                        if int(entry) not in owned_entries))
+    if len(missing_utility) > len(free_slots):
+        raise RuntimeError("Not enough backpack slots for required class items.")
+
+    empty_enchantments = "0 " * 33
+    additions = [(int(plan["entry"]), slot, plan["enchantments"])
+                 for slot, plan in sorted(equipment.items())]
+    additions += [(int(entry), 19 + index, empty_enchantments)
+                  for index, entry in enumerate(bag_items)]
+    additions += [(entry, slot, empty_enchantments)
+                  for entry, slot in zip(missing_utility, free_slots)]
+
+    # Validate all templates and preserve cache entries for untouched equipment.
+    durability = {}
+    for entry, _, _ in additions:
+        if entry in durability:
+            continue
+        values = mysql(f"SELECT MaxDurability FROM tbcmangos.item_template WHERE entry={entry};").splitlines()
+        if len(values) != 1:
+            raise RuntimeError(f"Item template not found or ambiguous: {entry}")
+        durability[entry] = int(values[0])
+    equipment_cache = [0] * 38
+    for item in remaining:
+        if item["bag"] == 0 and 0 <= item["slot"] < 19:
+            equipment_cache[item["slot"] * 2] = item["entry"]
+            equipment_cache[item["slot"] * 2 + 1] = int(item["enchantments"].split()[0])
+
+    summary = {"equipped": len(equipment), "bags": len(bag_items), "utility": len(missing_utility)}
     if dry_run:
-        return {
-            "equipped": len([p for p in item_plans if p["slot_key"] in EQUIPMENT_SLOTS]),
-            "bags": len(bag_items),
-            "utility": len(utility_items),
-        }
+        return summary
 
+    require_world_stopped()
     rows = mysql("SELECT COALESCE(MAX(guid), 0) FROM tbccharacters.item_instance;").splitlines()
-    next_item_guid = int(rows[0]) + 1 if rows else 1
-    guid = char["guid"]
+    next_item_guid = int(rows[0]) + 1
+    if next_item_guid + len(additions) - 1 > 0xFFFFFFFF:
+        raise RuntimeError("Item GUID space is exhausted.")
 
-    slots = sorted({EQUIPMENT_SLOTS[p["slot_key"]] for p in item_plans if p["slot_key"] in EQUIPMENT_SLOTS})
-    slots.extend(range(19, 19 + len(bag_items)))
+    statements = list(state_statements)
     if slots:
-        slot_list = ",".join(str(slot) for slot in slots)
-        old_items = mysql(
-            "SELECT item FROM tbccharacters.character_inventory "
+        slot_list = ",".join(str(slot) for slot in sorted(slots))
+        statements.append(
+            "DELETE FROM tbccharacters.character_inventory "
             f"WHERE guid={guid} AND bag=0 AND slot IN ({slot_list});"
         )
-        old_item_ids = [line.strip() for line in old_items.splitlines() if line.strip()]
-        statements = [
-            f"DELETE FROM tbccharacters.character_inventory WHERE guid={guid} AND bag=0 AND slot IN ({slot_list});"
-        ]
-        if old_item_ids:
-            statements.append(f"DELETE FROM tbccharacters.item_instance WHERE guid IN ({','.join(old_item_ids)});")
-        mysql("\n".join(statements))
-
-    statements = []
-    equipment_cache = [0] * 38
-
-    def add_item(entry, slot, enchantments):
-        nonlocal next_item_guid
+    if replaced_ids:
+        ids = ",".join(str(item_id) for item_id in sorted(replaced_ids))
+        statements.append(
+            f"DELETE FROM tbccharacters.item_instance WHERE owner_guid={guid} AND guid IN ({ids});"
+        )
+    for entry, slot, enchantments in additions:
         item_guid = next_item_guid
         next_item_guid += 1
-        durability_rows = mysql(f"SELECT MaxDurability FROM tbcmangos.item_template WHERE entry={entry};").splitlines()
-        durability = int(durability_rows[0]) if durability_rows else 0
-        charges = "0 0 0 0 0 "
         statements.append(
             "INSERT INTO tbccharacters.item_instance "
-            "(guid, owner_guid, itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, itemTextId) "
-            f"VALUES ({item_guid}, {guid}, {entry}, 0, 0, 1, 0, {sql_quote(charges)}, 1, {sql_quote(enchantments)}, 0, {durability}, 0);"
+            "(guid, owner_guid, itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, "
+            "flags, enchantments, randomPropertyId, durability, itemTextId) "
+            f"VALUES ({item_guid}, {guid}, {entry}, 0, 0, 1, 0, '0 0 0 0 0 ', 1, "
+            f"{sql_quote(enchantments)}, 0, {durability[entry]}, 0);"
         )
         statements.append(
             "INSERT INTO tbccharacters.character_inventory (guid, bag, slot, item, item_template) "
@@ -634,45 +785,14 @@ def equip_direct(char, item_plans, bag_items, utility_items, dry_run):
         )
         if slot < 19:
             equipment_cache[slot * 2] = entry
-            first_enchant = int(enchantments.split()[0]) if enchantments.split() else 0
-            equipment_cache[slot * 2 + 1] = first_enchant
-
-    used_slots = set()
-    for plan in item_plans:
-        slot = EQUIPMENT_SLOTS.get(plan["slot_key"])
-        if slot is None or slot in used_slots:
-            continue
-        add_item(plan["entry"], slot, plan["enchantments"])
-        used_slots.add(slot)
-
-    for index, entry in enumerate(bag_items):
-        add_item(int(entry), 19 + index, "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ")
-
-    owned_rows = mysql(
-        "SELECT ii.itemEntry FROM tbccharacters.character_inventory ci "
-        "JOIN tbccharacters.item_instance ii ON ii.guid=ci.item "
-        f"WHERE ci.guid={guid};"
-    ).splitlines()
-    owned_entries = {int(row) for row in owned_rows if row.strip()}
-    occupied_rows = mysql(
-        "SELECT slot FROM tbccharacters.character_inventory "
-        f"WHERE guid={guid} AND bag=0 AND slot BETWEEN 23 AND 38;"
-    ).splitlines()
-    free_slots = [slot for slot in range(23, 39) if slot not in {int(row) for row in occupied_rows if row.strip()}]
-    missing_utility = [int(entry) for entry in utility_items if int(entry) not in owned_entries]
-    if len(missing_utility) > len(free_slots):
-        raise RuntimeError("Not enough backpack slots for required class items.")
-    for entry, slot in zip(missing_utility, free_slots):
-        add_item(entry, slot, "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ")
-
+            equipment_cache[slot * 2 + 1] = int(enchantments.split()[0])
     statements.append(
         "UPDATE tbccharacters.characters "
-        f"SET equipmentCache={sql_quote(' '.join(str(v) for v in equipment_cache) + ' ')} "
+        f"SET equipmentCache={sql_quote(' '.join(str(value) for value in equipment_cache) + ' ')} "
         f"WHERE guid={guid};"
     )
-    if statements:
-        mysql("\n".join(statements))
-    return {"equipped": len(used_slots), "bags": len(bag_items), "utility": len(missing_utility)}
+    write_transaction(statements, STATE_TABLES | EQUIPMENT_TABLES, guid)
+    return summary
 
 
 def profile_from_config(config, name):
@@ -692,20 +812,25 @@ def list_profiles(config):
 
 
 def apply(args):
+    if args.skip_mail and args.equip_direct:
+        raise SystemExit("Choose either --skip-mail or --equip-direct.")
     config = load_profiles()
     defaults = dict(config["defaults"])
     phase = args.phase or config["source"]["phase"]
     profile = profile_from_config(config, args.profile)
     char = character(args.character)
-    if char["class"] != profile["class_id"] and not args.allow_class_mismatch:
+    if char["class"] != profile["class_id"] and not (args.allow_class_mismatch and args.dry_run):
         raise SystemExit(
             f"{char['name']} is class id {char['class']}, but {args.profile} is for "
             f"{profile['class_name']} ({profile['class_id']})."
         )
-    if char["online"] and not args.allow_online:
-        raise SystemExit(f"{char['name']} is online. Log out first, or rerun with --allow-online.")
+    if char["online"] and not (args.allow_online and args.dry_run):
+        raise SystemExit(f"{char['name']} is online. Log out before writes; "
+                         "--allow-online is permitted only with --dry-run.")
 
     bis_items = fetch_bis(profile, phase)
+    if not bis_items:
+        raise SystemExit(f"No BiS items for phase {phase!r}; no changes made.")
     item_names = [item["name"] for item in bis_items]
     gem_names = [gem for item in bis_items for gem in item["gems"]]
     item_templates = resolve_item_templates(item_names)
@@ -718,6 +843,7 @@ def apply(args):
     item_plans = []
     unresolved_items = []
     unresolved_gems = []
+    unresolved_enchants = []
 
     for item in bis_items:
         template = item_templates.get(item["name"])
@@ -726,9 +852,12 @@ def apply(args):
             continue
         item_ids.append(template["entry"])
         for gem in item["gems"]:
-            if gem not in gem_templates:
+            if (gem not in gem_templates
+                    or not gem_map.get(gem_templates[gem]["gem_properties"])):
                 unresolved_gems.append(gem)
         enchant_id = resolve_enchant(item["enchant"], enchant_map)
+        if item["enchant"] and not enchant_id:
+            unresolved_enchants.append(item["enchant"])
         enchantments = build_enchantment_string(template, item["gems"], enchant_id, gem_templates, gem_map)
         item_plans.append(
             {
@@ -742,19 +871,38 @@ def apply(args):
             }
         )
 
-    state = apply_character_state(char, profile, defaults, args.dry_run)
+    problems = []
+    for label, values in (("items", unresolved_items), ("gems", unresolved_gems),
+                          ("enchants", unresolved_enchants)):
+        if values:
+            problems.append(f"Unresolved {label}: " + ", ".join(sorted(set(values))))
+    if problems:
+        raise SystemExit("\n".join(problems) + "\nResolution failed; no changes made.")
+
+    validate_support_items(list(defaults.get("bag_items", [])) + utility_items)
+    state, state_statements = plan_character_state(char, profile, defaults)
     if args.equip_direct:
-        equipment = equip_direct(char, item_plans, defaults.get("bag_items", []), utility_items, args.dry_run)
+        equipment = equip_direct(char, item_plans, defaults.get("bag_items", []),
+                                 utility_items, args.dry_run, state_statements)
         subjects = []
         mailed = {"updated": 0, "unresolved_enchants": []}
     elif args.skip_mail:
+        if not args.dry_run:
+            write_transaction(state_statements, STATE_TABLES, char["guid"])
         equipment = None
         subjects = []
         mailed = socket_and_enchant(subjects, item_plans, True)
     else:
+        if not args.dry_run:
+            write_transaction(state_statements, STATE_TABLES, char["guid"])
         equipment = None
-        subjects = send_items(char["name"], args.profile, item_ids, args.dry_run)
-        mailed = socket_and_enchant(subjects, item_plans, args.dry_run)
+        try:
+            subjects = send_items(char["name"], args.profile, item_ids, args.dry_run)
+            mailed = socket_and_enchant(subjects, item_plans, args.dry_run, char["guid"], item_ids)
+        except RuntimeError as exc:
+            raise RuntimeError("Character state was committed, but mail delivery or "
+                               "enchantment failed. Inspect existing mail before retrying; "
+                               "RA delivery is not part of the SQL transaction.") from exc
 
     print(f"character: {char['name']} guid={char['guid']}")
     print(f"profile:   {args.profile} phase={phase}")
@@ -764,21 +912,11 @@ def apply(args):
             f"equip:     {equipment['equipped']} item(s), {equipment['bags']} bag(s), "
             f"{equipment['utility']} class item(s)"
         )
+    elif args.skip_mail:
+        print("delivery:  skipped; character state only")
     else:
         print(f"mail:      {len(item_ids)} items in {len(subjects)} mail(s)")
         print(f"enchants:  {mailed['updated']} mailed item instance(s) updated")
-    if unresolved_items:
-        print("unresolved items:")
-        for value in sorted(set(unresolved_items)):
-            print(f"  - {value}")
-    if unresolved_gems:
-        print("unresolved gems:")
-        for value in sorted(set(unresolved_gems)):
-            print(f"  - {value}")
-    if mailed["unresolved_enchants"]:
-        print("unresolved enchants:")
-        for value in mailed["unresolved_enchants"]:
-            print(f"  - {value}")
     if args.dry_run:
         print("dry-run: no changes made")
 
@@ -793,10 +931,11 @@ def main():
     apply_parser.add_argument("profile", help="Profile name, for example restoration-shaman.")
     apply_parser.add_argument("--phase", default=None, help="BiS phase key. Default: configured source phase.")
     apply_parser.add_argument("--dry-run", action="store_true", help="Resolve and print, but do not change DB or mail items.")
-    apply_parser.add_argument("--skip-mail", action="store_true", help="Apply character state only; resolve gear without sending it.")
-    apply_parser.add_argument("--equip-direct", action="store_true", help="Directly equip resolved BiS gear in the character DB instead of mailing it. Use only while offline.")
-    apply_parser.add_argument("--allow-online", action="store_true", help="Allow DB edits while the character is online.")
-    apply_parser.add_argument("--allow-class-mismatch", action="store_true", help="Apply even if the character class differs.")
+    delivery = apply_parser.add_mutually_exclusive_group()
+    delivery.add_argument("--skip-mail", action="store_true", help="Apply character state only; resolve gear without sending it.")
+    delivery.add_argument("--equip-direct", action="store_true", help="Equip in one SQL transaction; stop mangosd first.")
+    apply_parser.add_argument("--allow-online", action="store_true", help="Inspect an online character with --dry-run only.")
+    apply_parser.add_argument("--allow-class-mismatch", action="store_true", help="Inspect a mismatched class with --dry-run only.")
 
     args = parser.parse_args()
     config = load_profiles()
